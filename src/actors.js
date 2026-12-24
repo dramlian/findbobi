@@ -143,7 +143,7 @@ export function createActors(gl, city) {
       } else D(c.mesh, base, opt);
       blob.push([c.x, g + .035, c.z, c.a, c.hw * 1.45, c.hl * 1.2]); if (c.mode === 'ai') { const q = c.hl + 3.6; beams.push([c.x + Math.sin(c.a) * q, g + .05, c.z + Math.cos(c.a) * q, c.a, 1.7, 4.2]); }
     }
-    for (const p of peds) if (vis(p.x, p.z, 2, 120)) { const y = city.groundY(p.x, p.z); D((p.sit ? M.sit : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
+    for (const p of peds) if (vis(p.x, p.z, 2, 120)) { const y = city.groundY(p.x, p.z); if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ D((p.sit ? M.sit : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
     if (plane.on) D(M.plane, modelMat(plane.x, plane.y, plane.z, plane.a, 1, plane.roll), { light: [.35, .3, .3] });
     for (const b of boats) D(b.mesh, modelMat(b.x, b.y + Math.sin(time * .8 + b.x * .1) * .12, b.z, b.a, b.s || 1, Math.sin(time * .7 + b.z) * .02), { light: [.15, .13, .12] });
   }

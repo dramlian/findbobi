@@ -6,6 +6,7 @@ import { createAudio } from './audio.js';
 import { createDriving, circles, NAMES } from './drive.js';
 import { createInteriors } from './interiors.js';
 import { SHOPS } from './rooms.js';
+import { createBody } from './body.js';
 const $ = id => document.getElementById(id), { clamp, smooth, mix3 } = G;
 const canvas = $('c'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) { $('go').textContent = 'This game needs WebGL 2. Please enable hardware acceleration.'; throw new Error('no webgl2'); }
@@ -24,9 +25,9 @@ const post = G.createPost(gl), halo = vbuf(city.halos.flatMap(h => CORN.flatMap(
 const player = { x: LX + .6, y: .15, z: -6.5, vy: 0, yaw: 0, pitch: .16, ground: true, bob: 0 };
 const keys = {}; let playing = false, hour = 16.3, last = performance.now(), subT = 0, showBig = false, drag = null, zoom = 0, fov = 1.18, stepAcc = 0, elapsed = 0;
 const menu = $('menu'), sub = $('sub'), say = (s, t = 4) => { sub.textContent = s; subT = t; };
-const ride = createDriving({ player, city, actors, audio, say }), shops = createInteriors({ player, city, actors, audio });
+const ride = createDriving({ player, city, actors, audio, say }), shops = createInteriors({ player, city, actors, audio }), body = createBody({ player, city, actors, shops });
 let roomGL = null; // GPU copies of the one room being visited
-shops.on(e => { if (e.type === 'sleep') { hour = 7; say('早晨！\nGood morning.'); } if (e.type !== 'enter' && e.type !== 'exit') return; if (roomGL) for (const k of ['mesh', 'fan']) G.freeMesh(gl, roomGL[k]); roomGL = null; if (e.type === 'enter') { roomGL = { mesh: e.room.mesh.upload(gl), fan: e.room.fan.upload(gl) }; e.room.mesh = e.room.fan = null; } hudT = 0; });
+shops.on(e => { if (e.type === 'sleep') { hour = 7; say('早晨！\nGood morning.'); } if (e.type !== 'enter' && e.type !== 'exit') return; if (roomGL) for (const k of ['mesh', 'fan']) G.freeMesh(gl, roomGL[k]); roomGL = null; if (e.type === 'enter') { roomGL = { mesh: e.room.mesh.upload(gl), fan: e.room.fan.upload(gl) }; e.room.mesh = e.room.fan = null; } hudT = 0; queueMicrotask(body.reset); });
 // What F would do right now: use something indoors (door, lift, bed), enter a door or take a vehicle, whichever is nearer and more in front.
 function target() {
   if (ride.car) return null; if (shops.room) return shops.here();
@@ -49,11 +50,12 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys[e.code] = true; if (e.repeat) return;
   if (e.code === 'Escape' && !document.pointerLockElement) pause();
-  const go = { Digit1: [LX + .6, -6.5, 0, .16], Digit2: [66, 182, -Math.PI / 2, .08], Digit3: [LX - 4, L2 - .8, Math.PI + .06, -.17], Digit4: [165, QUAY - 3, 3, .05] }[e.code]; if (go) { ride.exit(true); shops.leave(true); [player.x, player.z, player.yaw, player.pitch] = go; player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; }
+  const go = { Digit1: [LX + .6, -6.5, 0, .16], Digit2: [66, 182, -Math.PI / 2, .08], Digit3: [LX - 4, L2 - .8, Math.PI + .06, -.17], Digit4: [165, QUAY - 3, 3, .05] }[e.code]; if (go) { ride.exit(true); shops.leave(true); [player.x, player.z, player.yaw, player.pitch] = go; player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; body.reset(); }
   if (e.code === 'KeyT') hour = (hour + 1) % 24; if (e.code === 'KeyM') { showBig = !showBig; $('big').style.display = showBig ? 'block' : 'none'; }
   if (e.code === 'KeyN') say(audio.toggle() ? 'Sound on' : 'Sound off', 1.5);
-  if (e.code === 'KeyF') { if (ride.car) ride.exit(); else if (!shops.busy) { const t = target(); if (t) { sub.textContent = ''; t.use ? t.use() : t.door ? shops.enter(t.door) : ride.enter(t.car); } } }
-  if (e.code === 'KeyC' && ride.car) { ride.chase = !ride.chase; player.yaw = ride.car.a + Math.PI; player.pitch = ride.chase ? -.12 : -.04; } if (e.code === 'KeyH' && ride.car) audio.horn();
+  if (e.code === 'KeyF') { if (ride.car) { if (ride.exit()) body.reset(); } else if (!shops.busy) { const t = target(); if (t) { sub.textContent = ''; t.use ? t.use() : t.door ? shops.enter(t.door) : (ride.chase = body.third, ride.enter(t.car)); } } }
+  if (e.code === 'KeyC' && !ride.car) { body.third = !body.third; body.d = .9; if (body.third) player.pitch = Math.min(player.pitch, -.1); }
+  if (e.code === 'KeyC' && ride.car) { body.third = ride.chase = !ride.chase; player.yaw = ride.car.a + Math.PI; player.pitch = ride.chase ? -.12 : -.04; } if (e.code === 'KeyH' && ride.car) audio.horn();
   if (e.code === 'KeyE' && !ride.car) { const p = facing(); if (p) { let l; if (shops.room) l = shops.talk(p); else { p.talk = 4; l = LINES[p.line++ % LINES.length]; } say(`「${l[0]}」\n${l[1]}`); } }
 });
 function facing() { let best = null, bd = 2.7; for (const p of shops.room ? shops.room.people : actors.peds) { const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz); if (d < bd && (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / d > .6) { bd = d; best = p; } } return best; }
@@ -122,7 +124,8 @@ function renderRoom(eye, yaw, pitch) { // the room and its people, nothing of th
   const u = use(P.room, { uVP: V.m, uAmb: [.26, .25, .24], uDyn: 0, uDyn2: 0, uSwing: 0, uSteer: 0, uBrake: 0, uGloss: 0 }); mesh(roomGL.mesh);
   const one = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uLocal', o.light || [0, 0, 0]); mesh(m); };
   set(u, 'uDyn', 1); set(u, 'uDyn2', 1); for (const f of r.fans) one(roomGL.fan, G.modelMat(f.x, f.y, f.z, f.ph + elapsed * f.sp), { light: r.sample(f.x, f.y - .3, f.z) });
-  const blobs = []; for (const p of r.people) { one((p.sit ? actors.models.sit : actors.models.peds)[p.kind][p.v], G.modelMat(p.x, p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0, p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: r.sample(p.x, 1.35, p.z) }); blobs.push([p.x, .012, p.z, 0, .45, .45]); }
+  const blobs = []; for (const p of r.people) { if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .6) continue; one((p.sit ? actors.models.sit : actors.models.peds)[p.kind][p.v], G.modelMat(p.x, p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0, p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: r.sample(p.x, 1.35, p.z) }); blobs.push([p.x, .012, p.z, 0, .45, .45]); }
+  const me = body.figure(); if (me) { one(actors.models.peds[me.kind][me.v], G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: r.sample(me.x, 1.35, me.z) }); blobs.push([me.x, .012, me.z, 0, .45, .45]); }
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); const q = use(P.blob, { uVP: V.m }); gl.bindVertexArray(quad); gl.uniform4f(q.uCol, 0, 0, 0, .5); decals(q, blobs);
   gl.depthMask(true); post.end(quad, .35, elapsed);
 }
@@ -140,7 +143,8 @@ function render(eye, yaw, pitch) {
   let u = use(P.world, { ...U, uDyn: 0, uDyn2: 0 }); mesh(world);
   const sg = actors.signal(); [sg.ew, sg.ns].forEach((k, i) => mesh(lamps[i][k]));
   set(u, 'uDyn', 1); set(u, 'uDyn2', 1); const blobs = [], beams = [], fwd = [-V.b[0], -V.b[1], -V.b[2]];
-  actors.draw(eye, fwd, (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uLocal', o.light); set(u, 'uGloss', o.gloss || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uBrake', o.brake || 0); mesh(m); }, blobs, beams, ride);
+  const D = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uLocal', o.light); set(u, 'uGloss', o.gloss || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uBrake', o.brake || 0); mesh(m); }; actors.draw(eye, fwd, D, blobs, beams, ride);
+  const me = !ride.car && body.figure(); if (me) { D(actors.models.peds[me.kind][me.v], G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: city.sample(me.x, me.y + 1.4, me.z) }); blobs.push([me.x, city.groundY(me.x, me.z) + .06, me.z, 0, .45, .45]); }
   use(P.water, { ...U, uDyn: 0 }); mesh(water);
   use(P.sky, { ...U, uTan: [V.tan * w / h, V.tan] }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); u = use(P.blob, U); gl.bindVertexArray(quad);
@@ -150,12 +154,14 @@ function render(eye, yaw, pitch) {
 }
 function tick(dt) {
   fov += ((zoom ? .45 : ride.car ? 1.22 + Math.min(.16, (ride.kmh || 0) * .0013) : 1.18) - fov) * Math.min(1, dt * 9);
-  elapsed += dt; hour = (hour + dt / 60) % 24; const n = Math.ceil(dt / .034); for (let i = 0; i < n; i++) { if (playing) { if (ride.car) ride.update(dt / n, keys); else move(dt / n); } if (!shops.room && actors.update(dt / n, player).horn && playing) audio.horn(); } // the street waits while the player is in a shop
+  elapsed += dt; hour = (hour + dt / 60) % 24; const n = Math.ceil(dt / .034); for (let i = 0; i < n; i++) { if (playing) { if (ride.car) ride.update(dt / n, keys); else { move(dt / n); body.update(dt / n); } } if (!shops.room && actors.update(dt / n, player).horn && playing) audio.horn(); } // the street waits while the player is in a shop
   if (playing) shops.update(dt); if (shops.room) { if (playing) audio.indoors(shops.room.type); return; }
   const pl = actors.plane, pd = Math.hypot(pl.x - player.x, pl.y - player.y, pl.z - player.z), md = Math.min(...city.music.map(m => Math.hypot(m[0] - player.x, m[1] - player.z)));
   if (playing) audio.update(smooth(EZ - 25, QUAY, player.z), pl.on ? smooth(620, 60, pd) : 0, smooth(48, 8, md));
 }
-function draw() { if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && $('go').textContent.includes('continue')) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
+function draw() {
+  if (body.third && !ride.car && (playing || $('go').textContent.includes('continue'))) return shops.room ? renderRoom(body.eye(), player.yaw, player.pitch) : render(body.eye(), player.yaw, player.pitch);
+  if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && $('go').textContent.includes('continue')) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
 function frame(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; tick(dt); draw(); hud(dt); requestAnimationFrame(frame); }
 $('go').textContent = 'Click to start'; requestAnimationFrame(frame);
-window.game = { ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats: { indices: world.count, halos: city.halos.length, cars: actors.cars.length, peds: actors.peds.length } };
+window.game = { body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats: { indices: world.count, halos: city.halos.length, cars: actors.cars.length, peds: actors.peds.length } };
