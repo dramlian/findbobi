@@ -75,12 +75,13 @@ export class Mesh {
   }
   upload(gl) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, this.f.subarray(0, this.n * S), gl.STATIC_DRAW);
+    const vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, this.f.subarray(0, this.n * S), gl.STATIC_DRAW);
     let o = 0; [3, 3, 2, 1, 3, 1, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, S * 4, o * 4); o += n; });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.ix.a.subarray(0, this.ix.length), gl.STATIC_DRAW);
-    gl.bindVertexArray(null); const out = { vao, count: this.ix.length }; this.f = null; this.ix = null; return out;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.ix.a.subarray(0, this.ix.length), gl.STATIC_DRAW);
+    gl.bindVertexArray(null); const out = { vao, vb, ib, count: this.ix.length }; this.f = null; this.ix = null; return out;
   }
 }
+export const freeMesh = (gl, o) => { gl.deleteVertexArray(o.vao); gl.deleteBuffer(o.vb); gl.deleteBuffer(o.ib); };
 
 export function program(gl, vs, fs, attribs) {
   const p = gl.createProgram();
@@ -144,6 +145,14 @@ void main(){vec4 t=texture(uTex,vec3(vUV,vLay),-.6);vec3 b=t.rgb*vC,n=normalize(
  vec3 v=vP-uEye;float d=length(v);float f=1.-exp(-pow(d*uFog,1.25));
  vec3 fc=skyCol(normalize(vec3(v.x,max(v.y,0.)*.4,v.z)));
  o=vec4(mix(c,fc,f*.93),1.);}`;
+// Shop interiors: closed rooms lit only by their own baked lamp light, the same at any hour
+export const ROOM_FS = `in vec3 vP,vN,vC,vL;in vec2 vUV;flat in float vLay;in float vE;in float vG;out vec4 o;
+uniform sampler2DArray uTex;uniform vec3 uAmb;uniform float uDyn2;
+void main(){vec4 t=texture(uTex,vec3(vUV,vLay),-.6);vec3 b=t.rgb*vC,n=normalize(vN);
+ vec3 L=vL*(uDyn2>.5?.8+.32*n.y+.1*n.x:1.);
+ vec3 l=uAmb*(.8+.25*n.y)+L;
+ vec3 c=b*l+t.rgb*vec3(1.,.93,.8)*t.a*.35;
+ o=vec4(mix(c,b*1.2,clamp(vE,0.,1.)),1.);}`;
 export const SKY_VS = `in vec2 aPos;out vec2 v;void main(){v=aPos;gl_Position=vec4(aPos,.99999,1.);}`;
 export const SKY_FS = `in vec2 v;out vec4 o;uniform vec3 uR,uU,uB;uniform vec2 uTan;
 ${SKYFN}

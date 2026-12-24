@@ -56,6 +56,11 @@ export function createActors(gl, city) {
   for (const s of city.idle) peds.push(mk({ x: s.x, z: s.z, a: s.a, a0: s.a, x0: s.x, z0: s.z, idle: true, sit: s.sit, k: s.k }));
   for (const l of city.lanes) for (let n = 0; n < l.n; n++) { const t = R(), o = ri(-l.w, l.w), dx = l.b[0] - l.a[0], dz = l.b[1] - l.a[1], q = Math.hypot(dx, dz), ox = -dz / q, oz = dx / q; peds.push(mk({ lane2: l, ox, oz, off: o, fwd: R() < .5, x: l.a[0] + dx * t + ox * o, z: l.a[1] + dz * t + oz * o, a: 0, sp: ri(.55, 1.25) })); }
 
+  // taxis waiting by the hotels; placed last so they do not disturb the layout above
+  for (const h of city.hotels) { let n = h.rich > .45 ? 2 : 1; const hx = h.nz, hz = -h.nx, d = DIR.findIndex(q => q[0] === hx && q[1] === hz), rx = h.x + h.nx * 9, rz = h.z + h.nz * 9, L = d % 2 ? PZ : PX;
+    for (const gap of [6.5, 5.4]) for (const o of [4.6, 5.6, -4.6, -5.6, 6.6, -6.6, 9.4, 10.6, -9.4, -10.6, 12, -12, 15, -15, 18, -18, 21, -21]) { if (!n || gap < 6 && cars.at(-1).waiting === h.id) break; const x = rx + hx * o, z = rz + hz * o, u = (hx ? x * hx : z * hz) + 9 * L, t = u % L; if (t < 13.2 || t > L - 13.2) continue; const X = x - h.nx * 4.02, Z = z - h.nz * 4.02; if (cars.some(c => c.curb && Math.hypot(c.x - X, c.z - Z) < gap)) continue;
+      cars.push(make('taxi', { mode: 'parked', curb: true, waiting: h.id, i: Math.round((x - hx * t) / PX), j: Math.round((z - hz * t) / PZ), d, s: 0, x: X, z: Z, a: Math.atan2(hx, hz) })); n--; } }
+
   const plane = { x: 0, y: 0, z: 0, t: -12 }, boats = [{ mesh: M.ferry, x0: PIER[1] + 14, z0: QUAY + 24, x1: 330, z1: 800, t: 0, p: 150, y: -.6 }, { mesh: M.ferry, x0: 60, z0: 790, x1: 20, z1: 350, t: 60, p: 170, y: -.6 }];
   for (const [x, z, s, v] of [[60, 400, 1, 1.3], [320, 470, 1.1, -1], [180, 560, 1, 1.6], [-120, 430, 1, 1], [430, 380, .9, -1.4]]) boats.push({ mesh: M.junk, x, z, s, v, y: -1.1 }); boats.push({ mesh: M.ship, x: -300, z: 690, s: 1, v: 3, y: -2 });
   const e_w = p => p.lane2.w; let time = 0, horn = 0;
@@ -142,5 +147,5 @@ export function createActors(gl, city) {
     if (plane.on) D(M.plane, modelMat(plane.x, plane.y, plane.z, plane.a, 1, plane.roll), { light: [.35, .3, .3] });
     for (const b of boats) D(b.mesh, modelMat(b.x, b.y + Math.sin(time * .8 + b.x * .1) * .12, b.z, b.a, b.s || 1, Math.sin(time * .7 + b.z) * .02), { light: [.15, .13, .12] });
   }
-  return { update, draw, eject, cars, peds, plane, signal: () => signal(time) };
+  return { update, draw, eject, cars, peds, plane, models: M, signal: () => signal(time) };
 }

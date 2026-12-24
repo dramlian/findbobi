@@ -1,17 +1,40 @@
 // Builds the static city: one big prelit mesh plus collision boxes, lamps and map data.
 // Axes: +x east, +z south, +y up. Roads run on x = i*PX and z = j*PZ.
 import { Mesh, rng, S } from './gl.js';
-import { T, signsV, signsH, signsP, plates } from './textures.js';
+import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS } from './textures.js';
+import { HOTELS, tier } from './hotels.js';
 export const PX = 64, PZ = 52, NI = 6, NJ = 5, RW = 5, SW = 4, CURB = .15; // RW = half carriageway
 export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY + 40];
 // The stepped market (LX = its centre line) climbs north from the city to a lookout terrace.
 export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167;
 export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } return CURB + TOP; }
 export const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const R = rng(852), pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a), chance = p => R() < p;
+export const CITY_SEED = 852;
+// Every part of the city draws from its own stream, seeded by the city seed and a stable name, so changing one block leaves the others alone.
+export const hashId = id => { let h = 2166136261; for (const ch of CITY_SEED + '/' + id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); return (h ^ h >>> 12) >>> 0; };
+let R = rng(CITY_SEED), group = '', lot = 0; const seed = id => { group = id; lot = 0; R = rng(hashId(id)); };
+const pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a), chance = p => R() < p;
+
+// English and Chinese name of the place at x, z
+export function placeName(x, z) {
+  const i = Math.max(0, Math.min(NI, Math.round(x / PX))), j = Math.max(0, Math.min(NJ, Math.round(z / PZ))), dx = Math.abs(x - i * PX), dz = Math.abs(z - j * PZ), bi = Math.floor(x / PX), bj = Math.floor(z / PZ);
+  if (z < L2) return ['Banyan Lookout', '榕樹瞭望台']; if (z < L1) return ['Hill Path', '山徑']; if (z < L0) return ['Step Market', '石級街市']; if (z > QUAY - .5) return ['Ferry Pier', '渡輪碼頭']; if (z > EZ + 9) return ['The Promenade', '海濱長廊'];
+  if (Math.min(dx, dz) > 9.2) return bi === 2 && bj === 2 ? ['Temple Garden', '廟街花園'] : bi === 1 && bj === 3 ? ['Night Market', '夜市'] : bi === 4 && bj === 1 ? ['Kite Court Estate', '紙鳶邨'] : ['Back Alley', '後巷'];
+  return dz <= dx ? STREETS[j] : STREETS[6 + i];
+}
+
+// What a ground-floor unit can be. One kind decides the front, the fascia and (if `open`) the room behind the door. signs = signsH entries.
+const KIND = {
+  grocery: { front: 'sGrocer', open: true }, pharmacy: { front: 'sMed', open: true }, cafe: { front: 'sCafe', open: true },
+  roast: { front: 'sRoast', signs: [8, 8, 0] }, gold: { front: 'sGold', signs: [9] }, electrical: { front: 'sTv', signs: [16] }, clothes: { front: 'sCloth', signs: [3, 13] },
+  shut: { front: 'sShut', signs: [2, 5, 6, 11, 12, 13, 18, 18, 16, 3] }, upstairs: { front: 'sStair', signs: [1, 4, 7, 7, 10, 14, 15, 17, 19] }
+};
+const OPEN_MIX = ['grocery', 'pharmacy', 'cafe'], CLOSED_MIX = ['roast', 'roast', 'gold', 'electrical', 'electrical', 'clothes', 'clothes', 'clothes', 'shut', 'shut', 'shut', 'upstairs'], OPEN_SHARE = .3;
+export const HDOOR = { w: 2.2, h: 2.5 }; // hotel entrance
+export const DOOR = { w: 1.5, h: 2.3, out: .8 }; // doorway size, and how far in front of it people stand
 
 export function buildCity() {
-  const m = new Mesh(1 << 20), solids = [], lights = [], halos = [], idle = [], foot = [], music = [], lanes = [];
+  const m = new Mesh(1 << 20), solids = [], lights = [], halos = [], idle = [], foot = [], music = [], lanes = [], units = [], fronts = [];
   const lamps = [0, 1].map(() => [0, 1, 2].map(() => new Mesh())); // [axis][red, amber, green]
   const solid = (x0, z0, x1, z1, y0, y1) => solids.push({ x0, z0, x1, z1, y0: y0 + m.oy, y1: y1 + m.oy });
   const light = (x, y, z, c, r, i = 1, halo = 0) => { y += m.oy; lights.push({ x, y, z, c, r, i }); if (halo) halos.push({ x, y, z, c, s: halo }); };
@@ -62,20 +85,14 @@ export function buildCity() {
 
   // One building. r=[x0,z0,x1,z1]; street = shop-front sides; back = alley sides; party = neighbour sides
   function building(r, { floors, type, street = [], back = [], party = [], arcade = false, busy = 1 }) {
-    const G = 4.3, H = G + floors * 3.2, col = pick(TYPES[type]), L = lay(type), front = street[0];
+    const G = 4.3, H = G + floors * 3.2, id = `${group}/${lot + 1}`, inn = HOTELS.find(h => street.some(k => h.at === id + k)), front = street[0]; let col = pick(TYPES[type]), L = lay(type); if (inn) { col = inn.wall; L = T.hotelA; }
     const u = r.slice(); if (arcade) { if (front === 'N') u[1] -= 2.9; if (front === 'S') u[3] += 2.9; }
     foot.push(r); solid(r[0], r[1], r[2], r[3], 0, H); if (arcade) solid(u[0], u[1], u[2], u[3], G, H);
-    for (const k of street) {
-      const s = side(r, k), n = Math.max(1, Math.round(len(s) / 5)), w = len(s) / n;
-      for (let i = 0; i < n; i++) {
-        const c = at(s, (i + .5) / n), t = chance(.1 / busy) ? T.sStair : pick(T.shops), tx = { layer: t, uv: [0, 0, 1, 1] };
-        for (let q = 0; q < 2; q++) { const e = at(s, (i + .25 + q * .5) / n); panel(e[0], e[1], s.n, w / 2, 0, G, { layer: t, uv: [q / 2, 0, (q + 1) / 2, 1] }); }
-        if (t !== T.sStair) {
-          const h = pick(signsH), f = at(s, (i + .5) / n, .18); panel(f[0], f[1], s.n, w * .94, 3.25, 4.2, h, 1);
-          if (t !== T.sShut) light(c[0] + s.n[0] * 1.2, 2.4, c[1] + s.n[1] * 1.2, [1, .8, .5], 9, .75);
-          if (chance(.45) && !arcade) { const a = at(s, (i + .04) / n, 0), b = at(s, (i + .96) / n, 0), A = at(s, (i + .04) / n, 1.7), B = at(s, (i + .96) / n, 1.7); m.quad([A[0], 2.75, A[1]], [B[0], 2.75, B[1]], [b[0], 3.2, b[1]], [a[0], 3.2, a[1]], 0, pick([[.7, .2, .17], [.2, .45, .3], [.25, .35, .6], [.85, .75, .5]])); }
-        }
-      }
+    lot++;
+    for (const k of street) { // the fronts themselves are drawn by shopUnits(), once everything that could stand in a doorway is known
+      const s = side(r, k), n = Math.max(1, Math.round(len(s) / 5));
+      const own = inn && inn.at === id + k; if (own) fronts.push({ h: inn, s, L: len(s) });
+      for (let i = 0; i < n; i++) units.push({ id: `${group}/${lot}${k}${i}`, s, i, n, w: len(s) / n, arcade, oy: m.oy, hotel: own });
     }
     for (const k of back) wall(side(r, k), 0, G, T.alley, W3, 10, 4.3);
     for (const k of ['N', 'S', 'E', 'W']) { if (party.includes(k)) wall(side(u, k), G, H, T.concrete, [.85, .83, .8], 14, 14, G, false); else wall(side(u, k), G, H, L, col); }
@@ -105,13 +122,14 @@ export function buildCity() {
       if (type === 'tong' || type === 'estate') for (let i = 0; i < l / 5; i++) if (chance(.6)) laundry(s, ri(.06, .94), G + (1 + R() * Math.min(floors - 1, 6) | 0) * 3.2 + 1.6);
       const ex = k === front ? 0 : 0, n = Math.round(l / 5 * busy); // projecting signs
       for (let i = 0; i < n; i++) {
-        const t = (i + ri(.25, .75)) / n, q = R();
+        const t = (i + ri(.25, .75)) / n, q = R(), keep = [m.n, m.ix.length, lights.length, halos.length];
         if (q < .52) { const h = ri(4, 7.5), w = h / 4 * ri(.85, 1.05); projecting(s, t, ri(.2, .6) + ex, w, ri(5.4, 8) + (i % 2) * 2.5, Math.min(h, H - 6), pick(signsV), chance(.12)); }
         else if (q < .80) { const w = ri(4, 6.5) - (arcade ? 1.2 : 0); projecting(s, t, ri(.4, 1.6), w, ri(5.4, 6.4) + (i % 3) * 1.9, w / 3.6, pick(signsH), chance(.1)); }
         else if (H > 14) { const p = at(s, t, .25), g = pick(signsV), h = Math.min(H - 6.5, 9); panel(p[0], p[1], s.n, h / 4, 5.8, 5.8 + h, g, 1); light(p[0] + s.n[0] * 2, 8, p[1] + s.n[1] * 2, g.col, 13, .8, 5); }
+        if (inn && inn.at === id + k) [m.n, m.ix.length, lights.length, halos.length] = keep; // a hotel hangs only its own sign; the dice above still roll, so the rest of the block stays put
       }
     }
-    if (floors > 13 && street.length) { const s = side(u, front), p = at(s, .5, -.4), g = pick(signsH), w = Math.min(12, len(s) * .85); panel(p[0], p[1], s.n, w, H + 1.4, H + 1.4 + w / 4, g, 1); panel(p[0] - s.n[0] * .1, p[1] - s.n[1] * .1, [-s.n[0], -s.n[1]], w, H + 1.4, H + 1.4 + w / 4, g, 1); halos.push({ x: p[0], y: H + 3, z: p[1], c: g.col, s: 9 }); }
+    if (floors > 13 && street.length) { const s = side(u, front), p = at(s, .5, -.4), g0 = pick(signsH), g = inn ? hotelSigns[HOTELS.indexOf(inn)].h : g0, w = Math.min(12, len(s) * .85), h = w / (inn ? 6.5 : 4); panel(p[0], p[1], s.n, w, H + 1.4, H + 1.4 + h, g, 1); panel(p[0] - s.n[0] * .1, p[1] - s.n[1] * .1, [-s.n[0], -s.n[1]], w, H + 1.4, H + 1.4 + h, g, 1); halos.push({ x: p[0], y: H + 3, z: p[1], c: g.col, s: 9 }); }
     if (chance(.09) && street.length && !arcade) { // bamboo scaffolding
       const s = side(u, front), l = len(s), h = Math.min(H + 1.5, 26), c = [.76, .62, .33];
       for (let i = 0; i <= l / 1.8; i++) { const p = at(s, Math.min(1, i * 1.8 / l), .9); m.box(p[0] - .04, 0, p[1] - .04, p[0] + .04, h, p[1] + .04, c); }
@@ -179,7 +197,7 @@ export function buildCity() {
   // ---------- blocks ----------
   for (let bi = 0; bi < NI; bi++) for (let bj = 0; bj < NJ; bj++) {
     const X0 = bi * PX + RW, X1 = X0 + PX - 2 * RW, Z0 = bj * PZ + RW, Z1 = Z0 + PZ - 2 * RW, key = bi + ',' + bj;
-    pave(X0, Z0, X1, Z1);
+    pave(X0, Z0, X1, Z1); seed('block ' + key);
     for (let k = 0; k < 3; k++) { const x = X0 + 8 + k * 19; lamp(x, Z0 + .5, 0, -1); lamp(x + 9, Z1 - .5, 0, 1); }
     lamp(X0 + .5, (Z0 + Z1) / 2 - 6, -1, 0); lamp(X1 - .5, (Z0 + Z1) / 2 + 6, 1, 0);
     bin(X0 + 5, Z0 + .5); bin(X1 - 5, Z1 - .5); if (chance(.4)) postbox(X1 - 9, Z0 + .6);
@@ -240,8 +258,8 @@ export function buildCity() {
   // ---------- edges of the playable area ----------
   const run = (from, to, fn) => { let p = from; while (p < to - .1) { let e = p + ri(10, 15); if (to - e < 8) e = to; fn(p, e); p = e; } };
   const edge = (r, k) => building(r, { floors: 4 + R() * 9 | 0, type: pick(['tong', 'tong', 'ribbon', 'hotel']), street: [k], party: ['N', 'S', 'E', 'W'].filter(q => q !== k), busy: .7 });
-  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 21, EX + RW + SW + 14]]) run(a, b, (a, b) => edge([a, -RW - SW - 14, b, -RW - SW], 'S'));
-  run(-RW - SW, QUAY, (a, b) => { edge([-RW - SW - 14, a, -RW - SW, b], 'E'); edge([EX + RW + SW, a, EX + RW + SW + 14, b], 'W'); });
+  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 21, EX + RW + SW + 14]]) seed('edge N ' + (a < 0 ? 'west' : 'east')), run(a, b, (a, b) => edge([a, -RW - SW - 14, b, -RW - SW], 'S'));
+  seed('edge W'); run(-RW - SW, QUAY, (a, b) => edge([-RW - SW - 14, a, -RW - SW, b], 'E')); seed('edge E'); run(-RW - SW, QUAY, (a, b) => edge([EX + RW + SW, a, EX + RW + SW + 14, b], 'W'));
   for (let i = 0; i < 7; i++) { if (i !== 3) lamp(24 + i * 56, -RW - .5, 0, 1); lamp(8 + i * 58, EZ + RW + .5, 0, -1); }
   for (let j = 0; j < 5; j++) { lamp(-RW - .5, 20 + j * 52, 1, 0); lamp(EX + RW + .5, 34 + j * 52, -1, 0); }
 
@@ -262,7 +280,7 @@ export function buildCity() {
       for (let i = 0; i < 3; i++) { const p = P(.7 + i * (L - 1.4) / 2, 1.9), r = ri(.2, .3); m.tube([p[0], 1, p[1]], [p[0], 1.3, p[1]], r, r, 9, pick([[.7, .7, .7], [.35, .35, .36], [.8, .75, .6]])); }
       B(.2, 2.28, 2.35, L - .2, 2.31, 2.38, [.6, .6, .6]); for (let i = 0; i < L * 2.6; i++) { if (chance(.25)) continue; const p = P(.35 + i * .37, 2.36), c = pick([[.62, .2, .07], [.74, .29, .1], [.52, .15, .07]]); m.limb([p[0], 1.68, p[1]], [p[0], 2.12, p[1]], .11, .04, c, 6, 1, T.food, FOOD[3]); m.limb([p[0], 2.1, p[1]], [p[0], 2.29, p[1]], .035, .02, c, 4); }
       for (let i = 0; i < 3; i++) { const p = P(.6 + i * (L - 1.2) / 2, 2.95), y = 2.18 + ri(-.12, .1); m.box(p[0] - .012, y, p[1] - .012, p[0] + .012, lo + .1, p[1] + .012, [.1, .1, .1]); m.ball(p[0], y, p[1], .075, .1, .075, [1, .88, .55], 6, 5, 1); light(p[0], y, p[1], [1, .62, .24], 8.5, .95, .75); }
-      const c = P(L / 2 + ri(-.8, .8), .85); idle.push({ x: c[0], z: c[1], a: Math.atan2(v[0], v[1]), k: 3 });
+      const e = Math.min(.8, L / 2 - .5), c = P(L / 2 + ri(-e, e), .85); idle.push({ x: c[0], z: c[1], a: Math.atan2(v[0], v[1]), k: 3 });
     } else {
       B(.15, 0, 1.25, L - .15, .62, 2.65, [.13, .27, .2], T.cloth); B(.15, .62, 1.25, L - .15, .98, 1.95, [.36, .26, .18], T.wood); S2(.15, 1.25, L - .15, 2.65, 1.05);
       const veg = [[[.26, .5, .14], .10, .16], [[.8, .16, .07], .085, .08], [[.26, .1, .28], .08, .13], [[.92, .5, .1], .09, .09], [[.86, .84, .72], .08, .15], [[.5, .66, .2], .12, .1], [[.93, .76, .2], .07, .13], [[.16, .38, .12], .12, .12], [[.55, .3, .16], .08, .08]], w = .82;
@@ -273,7 +291,7 @@ export function buildCity() {
       }
       for (const a of [L * .28, L * .74]) { const p = P(a, 2.35), y = 2.02 + ri(-.06, .1); m.box(p[0] - .012, y + .2, p[1] - .012, p[0] + .012, lo + .2, p[1] + .012, [.1, .1, .1]); m.tube([p[0], y, p[1]], [p[0], y + .2, p[1]], .27, .05, 10, [.95, .16, .05], .55, false); m.ball(p[0], y + .02, p[1], .085, .09, .085, [1, .9, .62], 6, 5, 1); light(p[0], y - .1, p[1], [1, .6, .26], 7.5, 1.1, .7); }
       if (chance(.4)) for (let i = 0; i < L * 2; i++) { const p = P(.4 + i * .42, 1.62); m.limb([p[0], 1.62 + ri(0, .12), p[1]], [p[0], 2.3, p[1]], .09, .03, pick([[.78, .23, .18], [.67, .16, .12], [.86, .45, .36]]), 5, 1, T.food, FOOD[3]); }
-      if (chance(.75)) { const c = P(L / 2 + ri(-.9, .9), .8); idle.push({ x: c[0], z: c[1], a: Math.atan2(v[0], v[1]), k: pick([0, 1, 3, 4]) }); }
+      if (chance(.75)) { const e = Math.min(.9, L / 2 - .5), c = P(L / 2 + ri(-e, e), .8); idle.push({ x: c[0], z: c[1], a: Math.atan2(v[0], v[1]), k: pick([0, 1, 3, 4]) }); }
     }
   }
   function hung(x, z, N, w, y0, tex, em = 0) { // signboard over a lane, both faces
@@ -287,13 +305,14 @@ export function buildCity() {
     for (let i = 0; i < 4; i++) { const a = x + ri(-.6, .6), b = z + ri(-.08, .08); if (i < 2) { const c = pick([[.05, .3, .1], [.05, .3, .1], [.5, .1, .04]]); m.limb([a, .75, b], [a, .93, b], .035, .035, c, 6); m.limb([a, .93, b], [a, 1.03, b], .032, .012, c, 6); } else { m.tube([a, .75, b], [a, .77, b], .1, .13, 9, [.93, .93, .9]); m.ball(a, .775, b, .09, .035, .09, pick([[.75, .4, .12], [.7, .2, .08], [.35, .5, .15]]), 7, 3); } }
   }
   function nightMarket(x0, x1, cz) {
-    const L = 5; for (let k = 0; k < 8; k++) { const a = x0 + 2 + k * 5.4; bay([a, cz - 7.4], [1, 0], [0, 1], L, k % 3 === 2 ? 'wet' : 'cook'); bay([a, cz + 7.4], [1, 0], [0, -1], L, k % 3 === 1 ? 'wet' : 'cook'); if (k % 2 === 0) diners(a + 2.4, cz - 2.95); else diners(a + 2.4, cz + 2.95); if (k % 3 === 0) diners(a + 2.4, cz + 2.95); }
+    for (let k = 0; k < 8; k++) { const a = x0 + 2 + k * 5.4, L = q => (k * 2 + q) % 5 < 2 ? 2.9 : 5; /* short stalls leave shop doors clear */ bay([a, cz - 7.4], [1, 0], [0, 1], L(0), k % 3 === 2 ? 'wet' : 'cook'); bay([a, cz + 7.4], [1, 0], [0, -1], L(3), k % 3 === 1 ? 'wet' : 'cook'); if (k % 2 === 0) diners(a + 2.4, cz - 2.95); else diners(a + 2.4, cz + 2.95); if (k % 3 === 0) diners(a + 2.4, cz + 2.95); }
     for (let k = 0; k < 6; k++) { const x = x0 + 3 + k * 8, s = k % 2 ? 1 : -1, g = k % 2 ? signsP[[4, 5, 6, 8, 10, 7][k]] : signsP[[4, 5, 6, 8, 10, 7][k]]; hung(x, cz + s * 4, [1, 0], 5, 4.3, g); light(x, 3.9, cz + s * 3, [1, .65, .3], 9, .7); }
     for (const x of [x0 + 7, x0 + 22, x1 - 6]) { const g = signsV[pick([0, 4, 9, 11])], z = cz + 3.2; for (const k of [1, -1]) panel(x + k * .15, z, [k, 0], 1.7, 6.2, 12.6, g, 1); m.box(x - .13, 6.1, z - .92, x + .13, 12.7, z + .92, [.2, .1, .1]); m.box(x - .04, 12.7, z - 1, x + .04, 12.8, cz + 7.5, [.2, .18, .17]); m.box(x - .04, 6.5, z, x + .04, 6.6, cz + 7.5, [.2, .18, .17]); light(x, 8, z, g.col, 16, 1.1, 4.5); }
     lanes.push({ a: [x0 - 1, cz], b: [x1 + 1, cz], w: 1.6, n: 46 });
   }
 
   // ---------- waterfront ----------
+  seed('waterfront');
   const stone = [.7, .68, .63];
   m.quad([-400, -4, QUAY], [900, -4, QUAY], [900, CURB, QUAY], [-400, CURB, QUAY], T.concrete, stone, [0, 0, 100, .4]);
   const rail = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2.2), c = [.25, .42, .36]; for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; m.box(x - .05, .1, z - .05, x + .05, 1.15, z + .05, c); } for (const y of [.55, 1.1]) m.box(Math.min(x0, x1) - .04, y, Math.min(z0, z1) - .04, Math.max(x0, x1) + .04, y + .07, Math.max(z0, z1) + .04, c); solid(Math.min(x0, x1) - .08, Math.min(z0, z1) - .08, Math.max(x0, x1) + .08, Math.max(z0, z1) + .08, 0, 3); };
@@ -321,18 +340,19 @@ export function buildCity() {
     const z1 = L0 - 14 * k, z0 = z1 - 14; ground(LX - 7, z1 - 8, LX + 7, z1, CURB + 3 * k, T.pave, 3, [.72, .68, .62], 2.5); steps(z1 - 8, CURB + 3 * k, 20, .3, .15, 7, [.78, .75, .7]);
     m.oy = 3 * k;
     for (const s of [-1, 1]) {
+      seed('steps ' + k + (s < 0 ? 'W' : 'E')); const gap = (k + (s < 0 ? 0 : 1)) % 3 !== 2; // two lots in three keep a doorway clear between the stalls and the steps
       const r = s < 0 ? [LX - 21, z0, LX - 7, z1] : [LX + 7, z0, LX + 21, z1], f = s < 0 ? 'E' : 'W';
       building(r, { floors: 5 + R() * 6 | 0, type: chance(.8) ? 'tong' : 'estate', street: k ? [f] : [f, 'S'], back: k === 7 ? ['N', s < 0 ? 'W' : 'E'] : [s < 0 ? 'W' : 'E'], party: k ? ['N', 'S'] : ['N'], busy: .55 });
-      for (let i = 0; i < 2; i++) bay([LX + s * 6.95, z1 - .15 - i * 3.95], [0, -1], [-s, 0], 3.7, k === 3 && i ? 'cook' : 'wet');
+      for (let i = 0; i < 2; i++) bay([LX + s * 6.95, z1 - .15 - i * 3.95], [0, -1], [-s, 0], i && gap ? 1.95 : 3.7, k === 3 && i ? 'cook' : 'wet');
     }
-    m.oy = 0;
+    m.oy = 0; seed('lane ' + k);
     { const y = 3 * k; m.oy = y; hung(LX + (k % 2 ? 3.6 : -3.4), z1 - (k ? 2 : .4), [0, 1], k ? 4.4 : 6, k ? 4.2 : 4.4, signsP[[0, 1, 9, 2, 3, 11, 1, 8][k]]); light(LX, 3.4, z1 - 11, [1, .7, .4], 9, .6); m.oy = 0; }
     if (k % 2 === 0) music.push([LX, z1 - 4]);
   }
   lanes.push({ a: [LX, L0 + 1], b: [LX, L1 + 1], w: 2.7, n: 62 });
   for (let k = 0; k < 11; k++) { const z = L1 - 19 * k, y = CURB + 24 + 13 * k; ground(LX - 2.5, z - 4, LX + 2.5, z, y, T.concrete, 5, [.85, .82, .75], 2.5); steps(z - 4, y, 52, 15 / 52, .25, 2.5, [.85, .82, .75]); m.oy = y; lamp(LX - 2.4, z - 2, 1, 0); m.oy = 0; }
   for (let i = 0; i < 69; i++) for (const s of [-1, 1]) { const z = L1 - i * 3 - .1, y = pathY(z), y2 = pathY(z - 3), x = LX + s * 2.6; m.box(x - .05, y - 1.5, z - .05, x + .05, y + .95, z + .05, [.36, .34, .3]); m.quad([x, y + .82, z], [x, y2 + .82, z - 3], [x, y2 + .92, z - 3], [x, y + .92, z], 0, [.4, .38, .34]); m.quad([x, y - 2.5, z], [x, y2 - 2.5, z - 3], [x, y2, z - 3], [x, y, z], T.concrete, [.6, .58, .52]); }
-  m.oy = TOP;
+  m.oy = TOP; seed('lookout');
   ground(LX - 15, L3, LX + 15, L2, CURB, T.pave, 4, [.95, .88, .78]); wall({ a: [LX - 15, L2], b: [LX + 15, L2], n: [0, 1] }, -14, CURB, T.concrete, [.7, .68, .62]); for (const s of [-1, 1]) wall(s < 0 ? { a: [LX - 15, L3], b: [LX - 15, L2], n: [-1, 0] } : { a: [LX + 15, L2], b: [LX + 15, L3], n: [1, 0] }, -14, CURB, T.concrete, [.7, .68, .62]);
   rail(LX - 15, L2 - .15, LX - 2.6, L2 - .15); rail(LX + 2.6, L2 - .15, LX + 15, L2 - .15); rail(LX - 14.9, L3, LX - 14.9, L2); rail(LX + 14.9, L3, LX + 14.9, L2);
   { const x = LX - 8, z = L3 + 6, red = [.62, .13, .09]; for (const a of [-2.6, 2.6]) for (const b of [-2, 2]) { m.tube([x + a, 0, z + b], [x + a, 3.2, z + b], .16, .16, 8, red); solid(x + a - .16, z + b - .16, x + a + .16, z + b + .16, 0, 3.2); } m.hexa(3.1, [x - 3.8, x + 3.8, z - 3.2, z + 3.2], 4.9, [x - 1.2, x + 1.2, z - .2, z + .2], W3, T.tile); m.box(x - 1.4, 4.8, z - .3, x + 1.4, 5.15, z + .3, [.8, .62, .2]); m.box(x - 2.8, 2.9, z - 2.2, x + 2.8, 3.1, z + 2.2, [.75, .55, .2]); bench(x, z); m.ball(x, 2.6, z, .25, .3, .25, [1, .3, .12], 8, 6, 1); light(x, 2.4, z, [1, .5, .22], 10, 1, 1.8); }
@@ -340,6 +360,7 @@ export function buildCity() {
   for (const [a, k] of [[-10.6, 1], [-9.7, 2], [-6.2, 0], [4.4, 1], [5.3, 1], [6.4, 2], [10.5, 0], [11.4, 2]]) idle.push({ x: LX + a, z: L2 - .85, a: ri(-.25, .25), k }); stall(LX + 11, L3 + 5, 2.6, 1.4, [.75, .2, .16], [0, -1.4]);
   m.oy = 0;
 
+  seed('backdrop');
   // ---------- backdrop: hills, outer districts, the island across the water ----------
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return s - Math.floor(s); };
   const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
@@ -362,8 +383,78 @@ export function buildCity() {
   for (const [a, b] of [[-420, -28], [EX + 28, 880]]) { m.quad([a, .1, QUAY], [b, .1, QUAY], [b, .1, -80], [a, .1, -80], 0, [.4, .39, .36]); for (let i = 0; i < 90; i++) { const x = ri(a, b - 24), z = ri(-60, QUAY - 26); far(x, z, ri(14, 24), ri(14, 22), ri(14, 52), lay(pick(['tong', 'estate', 'ribbon', 'hotel'])), pick([W3, [.95, .88, .8], [.85, .93, .9]])); } }
   m.quad([-420, .1, -20], [880, .1, -20], [880, .1, -75], [-420, .1, -75], 0, [.36, .38, .3]);
 
+  // ---------- collision lookup ----------
+  const SC = 8, sg = new Map(), gk = (a, b) => a * 4096 + b;
+  for (const s of solids) for (let a = Math.floor(s.x0 / SC); a <= Math.floor(s.x1 / SC); a++) for (let b = Math.floor(s.z0 / SC); b <= Math.floor(s.z1 / SC); b++) { const k = gk(a, b); sg.has(k) ? sg.get(k).push(s) : sg.set(k, [s]); }
+  const near = (x, z) => { const out = new Set(), a = Math.floor(x / SC), b = Math.floor(z / SC); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const s of sg.get(gk(a + i, b + j)) || []) out.add(s); return out; };
+  const groundY = (x, z) => { if (z < L0) return pathY(z); if (x < -RW || z < -RW || x > EX + RW || z > EZ + RW) return CURB; const a = Math.abs(x - Math.round(x / PX) * PX), b = Math.abs(z - Math.round(z / PZ) * PZ); return a < RW || b < RW ? 0 : CURB; };
+
+  // ---------- shop units: kind, front, fascia and doorway ----------
+  const doors = shopUnits(), hotels = fronts.map(hotelFront); doors.push(...hotels);
+  function shopUnits() {
+    const NM = [PX + RW + SW, 2 * PX - RW - SW, 3.5 * PZ]; // night market lane: x0, x1, z
+    const onStreet = (x, z) => z < L0 ? Math.abs(x - LX) < 2.6 : groundY(x, z) === 0 || (Math.abs(z - NM[2]) < 1.2 && x > NM[0] && x < NM[1]);
+    const inBounds = (x, z) => z < L0 + .4 ? Math.abs(x - LX) < 6.62 && z > L1 : x > -RW - SW + .36 && x < EX + RW + SW - .36 && z < QUAY - .8;
+    // can somebody on foot get from the doorway to the street?
+    function reachable(x, z, n) {
+      const list = [...near(x + n[0] * 3, z + n[1] * 3)], folk = idle.filter(p => Math.abs(p.x - x) < 12 && Math.abs(p.z - z) < 12);
+      const free = (x, z) => { if (!inBounds(x, z)) return false; const y = groundY(x, z); for (const b of list) if (b.y1 > y + .45 && b.y0 < y + 1.75) { const dx = x - Math.max(b.x0, Math.min(b.x1, x)), dz = z - Math.max(b.z0, Math.min(b.z1, z)); if (dx * dx + dz * dz < .16) return false; } for (const p of folk) if ((p.x - x) ** 2 + (p.z - z) ** 2 < .42) return false; return true; };
+      for (let o = 0; ; o += .35) { const a = x + n[0] * o, b = z + n[1] * o; if (o > 8 || !free(a, b)) break; if (onStreet(a, b)) return true; }
+      if (!free(x, z)) return false; const Q = [[0, 0]], seen = new Set(['0,0']);
+      for (let h = 0; h < Q.length && h < 900; h++) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = Q[h][0] + a, j = Q[h][1] + b, k = i + ',' + j, X = x + i * .3, Z = z + j * .3; if (Math.abs(i) > 26 || Math.abs(j) > 26 || seen.has(k)) continue; seen.add(k); if (!free(X, Z)) continue; if (onStreet(X, Z)) return true; Q.push([i, j]); }
+      return false;
+    }
+    const out = []; let last = '';
+    for (const u of units) {
+      const sd = hashId(u.id), r = rng(sd), pk = a => a[r() * a.length | 0], { s, i, n, w } = u, wantOpen = r() < OPEN_SHARE, kOpen = pk(OPEN_MIX), kShut = pk(CLOSED_MIX), aw = r(), awC = pk([[.7, .2, .17], [.2, .45, .3], [.25, .35, .6], [.85, .75, .5]]), sg1 = r(), fav = r() < .5 ? 1 : -1;
+      const L = w * n; let door = null; m.oy = u.oy; u.seed = sd; u.kind = kShut;
+      if (wantOpen || u.oy || Math.abs(s.a[1] - NM[2]) < 8) for (const o of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) { // slide the door along the front until it is clear; the two markets take every doorway they can get
+        const d = o * fav * .25; if (Math.abs(d) > w / 2 - .95) continue; const t = ((i + .5) * w + d) / L, p = at(s, t), q = at(s, t, DOOR.out);
+        if (Math.abs(groundY(q[0], q[1]) - CURB - u.oy) > .02 || Math.abs(groundY(...at(s, t - .7 / L, .3)) - CURB - u.oy) > .02 || Math.abs(groundY(...at(s, t + .7 / L, .3)) - CURB - u.oy) > .02) continue;
+        if (reachable(q[0], q[1], s.n)) { door = { x: p[0], z: p[1], sx: q[0], sz: q[1] }; break; }
+      }
+      if (door) u.kind = kOpen; if (u.hotel) { if (door) { const a = shopSigns[u.kind]; let e = sg1 * a.length | 0; if (a[e].en === last) e = (e + 1) % a.length; last = a[e].en; } continue; } // hotelFront() goes here instead
+      const K = KIND[u.kind], c = at(s, (i + .5) / n), N = s.n, layer = T[K.front];
+      for (let q = 0; q < 2; q++) { const e = at(s, (i + .25 + q * .5) / n); panel(e[0], e[1], N, w / 2, 0, 4.3, { layer, uv: [q / 2, 0, (q + 1) / 2, 1] }); }
+      let sign; if (K.open) { const a = shopSigns[u.kind]; let e = sg1 * a.length | 0; if (a[e].en === last) e = (e + 1) % a.length; sign = a[e]; last = sign.en; } else sign = signsH[K.signs[sg1 * K.signs.length | 0]];
+      const f = at(s, (i + .5) / n, .18); panel(f[0], f[1], N, w * .94, 3.25, 4.2, sign, 1);
+      if (K.front !== 'sShut' && K.front !== 'sStair') light(c[0] + N[0] * 1.2, 2.4, c[1] + N[1] * 1.2, [1, .8, .5], 9, .75);
+      if (aw < .45 && !u.arcade && u.kind !== 'upstairs') { const a = at(s, (i + .04) / n, 0), b = at(s, (i + .96) / n, 0), A = at(s, (i + .04) / n, 1.7), B = at(s, (i + .96) / n, 1.7); m.quad([A[0], 2.75, A[1]], [B[0], 2.75, B[1]], [b[0], 3.2, b[1]], [a[0], 3.2, a[1]], 0, awC); }
+      if (door) { doorway(door, N, u.kind); out.push({ id: u.id, type: u.kind, seed: sd, x: door.x, z: door.z, sx: door.sx, sz: door.sz, nx: N[0], nz: N[1], y: CURB + u.oy, name: [sign.en, sign.zh], sign, street: placeName(door.sx, door.sz) }); }
+    }
+    m.oy = 0; return out;
+  }
+  // the way in: a solid closed door, its frame, a mat and a small OPEN board readable from along the pavement
+  function doorway(d, N, kind) {
+    const k = OPEN_MIX.indexOf(kind), t = [N[1], -N[0]], P = (a, o) => [d.x + t[0] * a + N[0] * o, d.z + t[1] * a + N[1] * o], h = DOOR.w / 2, col = [[.55, .36, .2], [.3, .45, .36], [.62, .2, .14]][k], y0 = CURB, y1 = CURB + DOOR.h;
+    const q = P(0, .05); panel(q[0], q[1], N, DOOR.w, y0, y1, { layer: T.iDoor, uv: [k * .328 + .004, .004, k * .328 + .316, .62] }, 0);
+    const F = (a, b, o0, o1, ya, yb) => { const p = P(a, o0), r = P(b, o1); m.quad([p[0], ya, p[1]], [r[0], ya, r[1]], [r[0], yb, r[1]], [p[0], yb, p[1]], 0, col); };
+    for (const s of [-1, 1]) { const a = s * h, b = s * (h + .13); F(Math.min(a, b), Math.max(a, b), .16, .16, 0, y1 + .13); F(a, a, .16, 0, 0, y1); F(b, b, 0, .16, 0, y1 + .13); } F(-h, h, .16, .16, y1, y1 + .13);
+    { const a = P(-h, .2), b = P(h, .2), c = P(h, .85), e = P(-h, .85); m.quad([e[0], CURB + .015, e[1]], [c[0], CURB + .015, c[1]], [b[0], CURB + .015, b[1]], [a[0], CURB + .015, a[1]], T.iDoor, W3, [.53, .68, .98, .9]); }
+    const uv = [.004, .66, .496, .92], b = P(h + .1, .62), y = 2.32; for (const s of [1, -1]) panel(b[0] + t[0] * s * .02, b[1] + t[1] * s * .02, [t[0] * s, t[1] * s], .86, y, y + .45, { layer: T.iDoor, uv }, 1);
+    const l = P(0, .9); light(l[0], 1.9, l[1], [1, .74, .4], 4.5, .7);
+  }
+
+  // A hotel takes a whole side of its building: stone front, solid double doors under a lit canopy, and a tall neon sign at one end
+  function hotelFront({ h, s, L }) {
+    const N = s.n, k = tier(h.rich), sign = hotelSigns[HOTELS.indexOf(h)], w = HDOOR.w / 2, c = at(s, .5), t = [N[1], -N[0]], P = (a, o) => [c[0] + t[0] * a + N[0] * o, c[1] + t[1] * a + N[1] * o], y1 = CURB + HDOOR.h, metal = [[.42, .4, .36], [.66, .66, .62], [.82, .64, .3]][k];
+    const slab = (a0, a1, o0, o1, ya, yb, col, l = 0, em = 0) => { const p = P(a0, o0), q = P(a1, o1); m.box(Math.min(p[0], q[0]), ya, Math.min(p[1], q[1]), Math.max(p[0], q[0]), yb, Math.max(p[1], q[1]), col, l, em); };
+    for (let i = 0, n = Math.round(L / 3.2); i < n; i++) { const p = P(L * ((i + .5) / n - .5), 0); panel(p[0], p[1], N, L / n, 0, 4.3, { layer: T.hFront, uv: [k / 3 + .004, 0, (k + 1) / 3 - .004, 1] }, 0); }
+    { const p = P(0, .1), a = k / 2 % 1, b = (k >> 1) / 2; panel(p[0], p[1], N, HDOOR.w, CURB, y1, { layer: T.hDoor, uv: [a + .003, b + .003, a + .497, b + .497] }, 0); }
+    for (const e of [-1, 1]) slab(e * w, e * (w + .22), 0, .24, 0, y1 + .2, metal); slab(-w, w, 0, .24, y1, y1 + .2, metal);
+    const cw = Math.min(L * .72, 7.2) / 2, cy = 3, co = 2.5, ct = cy + cw / 3.4; slab(-cw, cw, .02, co, cy, ct, metal.map(v => v * .55)); slab(-cw - .04, cw + .04, .02, co + .04, cy - .07, cy + .03, metal); slab(-cw + .15, cw - .15, .3, co - .15, cy - .09, cy - .068, [1, .86, .56], 0, 1); // canopy, glowing underneath
+    { const p = P(0, co + .02); panel(p[0], p[1], N, cw * 2 - .1, cy + .05, ct - .02, sign.h, 1); } for (let a = -cw + .2; a <= cw; a += .5) slab(a - .05, a + .05, co, co + .1, cy - .06, cy + .02, [1, .92, .66], 0, 1);
+    const l = P(0, 1.4); light(l[0], 2.6, l[1], [1, .8, .48], 9, 1.3); light(l[0], cy + .8, l[1], sign.h.col, 12, .6, 4);
+    projecting(s, .91, .25, 2.1, 5, 8.4, sign.v, false);
+    const mat = (a, o) => { const p = P(a, o); return [p[0], CURB + .015, p[1]]; }; m.quad(mat(-w, 2.3), mat(w, 2.3), mat(w, .15), mat(-w, .15), T.iCarpet, k === 2 ? [.62, .12, .12] : k ? [.2, .36, .32] : [.4, .28, .2], [0, 0, 1.2, 1.2]);
+    for (const e of [-1, 1]) { const a = e * (w + .85), p = P(a, .42), q = { x0: p[0] - .33, z0: p[1] - .33, x1: p[0] + .33, z1: p[1] + .33, y0: 0, y1: 1.2 }; slab(a - .32, a + .32, .1, .74, 0, .62, k === 2 ? [.86, .82, .74] : [.5, .3, .2]); m.blob(p[0], .95, p[1], .4, .42, .4, [.8, 1.05, .75], T.leaf); // planter and wall lamp each side
+      for (let i = Math.floor(q.x0 / SC); i <= Math.floor(q.x1 / SC); i++) for (let j = Math.floor(q.z0 / SC); j <= Math.floor(q.z1 / SC); j++) { const g = gk(i, j); sg.has(g) ? sg.get(g).push(q) : sg.set(g, [q]); }
+      slab(a - .09, a + .09, 0, .16, 1.95, 2.35, metal); slab(a - .07, a + .07, .16, .24, 1.9, 2.4, [1, .84, .52], 0, 1); }
+    const out = P(0, DOOR.out + .2); return { id: h.at, type: 'hotel', seed: hashId('hotel ' + h.at), rich: h.rich, lobby: h.lobby, bed: h.bed, x: c[0], z: c[1], sx: out[0], sz: out[1], nx: N[0], nz: N[1], y: CURB, name: [h.en + ' HOTEL', h.zh + '酒店'], sign: sign.h, street: placeName(out[0], out[1]) };
+  }
+
   // ---------- bake neon and lamp light into the vertices ----------
-  const CELL = 6, grid = new Map(), gk = (a, b) => a * 4096 + b;
+  const CELL = 6, grid = new Map();
   for (const l of lights) for (let a = Math.floor((l.x - l.r) / CELL); a <= Math.floor((l.x + l.r) / CELL); a++) for (let b = Math.floor((l.z - l.r) / CELL); b <= Math.floor((l.z + l.r) / CELL); b++) { const k = gk(a, b); grid.has(k) ? grid.get(k).push(l) : grid.set(k, [l]); }
   for (const [k, g] of grid) grid.set(k, Float64Array.from(g.flatMap(l => [l.x, l.y, l.z, l.r, l.r * l.r, l.i, ...l.c]))); // flat, so a lookup touches one block of memory
   let lastK = NaN, lastG;
@@ -374,10 +465,5 @@ export function buildCity() {
   }
   for (let i = 0, f = m.f, c = [0, 0, 0]; i < m.n; i++) { const o = i * S; if (f[o + 12] > .5) continue; sample(f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], c); f[o + 13] = c[0]; f[o + 14] = c[1]; f[o + 15] = c[2]; }
 
-  // collision lookup
-  const SC = 8, sg = new Map();
-  for (const s of solids) for (let a = Math.floor(s.x0 / SC); a <= Math.floor(s.x1 / SC); a++) for (let b = Math.floor(s.z0 / SC); b <= Math.floor(s.z1 / SC); b++) { const k = gk(a, b); sg.has(k) ? sg.get(k).push(s) : sg.set(k, [s]); }
-  const near = (x, z) => { const out = new Set(), a = Math.floor(x / SC), b = Math.floor(z / SC); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const s of sg.get(gk(a + i, b + j)) || []) out.add(s); return out; };
-  const groundY = (x, z) => { if (z < L0) return pathY(z); if (x < -RW || z < -RW || x > EX + RW || z > EZ + RW) return CURB; const a = Math.abs(x - Math.round(x / PX) * PX), b = Math.abs(z - Math.round(z / PZ) * PZ); return a < RW || b < RW ? 0 : CURB; };
-  return { mesh: m, lamps, halos, idle, foot, music, lanes, sample, near, groundY };
+  return { mesh: m, lamps, halos, idle, foot, music, lanes, sample, near, groundY, doors, hotels, unitCount: units.length };
 }

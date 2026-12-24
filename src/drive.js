@@ -14,6 +14,7 @@ export function createDriving({ player, city, actors, audio, say }) {
   const R = { car: null, chase: false, steer: 0, lookIdle: 0 };
   const free = (x, z, r, y) => { for (const b of city.near(x, z)) if (b.y1 > y + .45 && b.y0 < y + 1.75 && Math.hypot(x - clamp(x, b.x0, b.x1), z - clamp(z, b.z0, b.z1)) < r) return false; return x > -RW - SW + r && x < EX + RW + SW - r && z > L0 + r && z < QUAY - .8; };
   const gapTo = (c, x, z) => Math.min(...circles(c).map(q => Math.hypot(q[0] - x, q[1] - z))) - c.hw;
+  R.gap = c => gapTo(c, player.x, player.z);
   R.nearest = () => { if (R.car || player.y > 1) return null; let best = null, bd = 1.7; for (const c of actors.cars) { if (Math.abs(c.x - player.x) + Math.abs(c.z - player.z) > 14) continue; const d = gapTo(c, player.x, player.z); if (d < bd) { bd = d; best = c; } } return best; };
   R.enter = c => {
     const stolen = c.mode === 'ai'; if (stolen) actors.eject(c, player); c.mode = 'player'; c.curb = false; c.turn = null; c.vx = Math.sin(c.a) * c.v; c.vz = Math.cos(c.a) * c.v; c.y = city.groundY(c.x, c.z);
