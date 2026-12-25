@@ -129,6 +129,7 @@ function renderRoom(eye, yaw, pitch) { // the room and its people, nothing of th
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); const q = use(P.blob, { uVP: V.m }); gl.bindVertexArray(quad); gl.uniform4f(q.uCol, 0, 0, 0, .5); decals(q, blobs);
   gl.depthMask(true); post.end(quad, .35, elapsed);
 }
+const stats = { indices: world.count, chunks: city.chunks.length, drawn: 0, calls: 0, halos: city.halos.length, cars: actors.cars.length, peds: actors.peds.length }; // drawn, calls: the city in the last frame
 function render(eye, yaw, pitch) {
   const [w, h] = size();
   const hc = ride.car, hs = hc ? [Math.sin(hc.a), Math.cos(hc.a)] : [0, 1];
@@ -140,10 +141,10 @@ function render(eye, yaw, pitch) {
   const U = { uVP: V.m, uEye: eye, uZen: zen, uHor: hor, uSun: sun, uNight: night, uTime: elapsed, uFog: .00045 + .00045 * day, uSunC: [day * .9 + dusk * .4, day * .76 + dusk * .16, day * .58].map(v => v * smooth(-.04, .1, el)), uAmb: mix3([.15, .19, .36], [.58, .57, .56], day).map((v, i) => v + dusk * [.12, .05, .03][i]), uR: V.r, uU: V.u, uB: V.b, uHead: hc ? 1 : 0, uHeadP: hc ? [hc.x + hs[0] * hc.hl, .75 + hc.y, hc.z + hs[1] * hc.hl] : [0, 0, 0], uHeadD: [hs[0] * .995, -.09, hs[1] * .995] };
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); gl.depthFunc(gl.LEQUAL);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-  let u = use(P.world, { ...U, uDyn: 0, uDyn2: 0 }); mesh(world);
+  const F = G.frustum(V.m); let u = use(P.world, { ...U, uDyn: 0, uDyn2: 0 }); Object.assign(stats, G.drawChunks(gl, world, city.chunks, F, eye, Math.max(1, Math.tan(.59) / V.tan)));
   const sg = actors.signal(); [sg.ew, sg.ns].forEach((k, i) => mesh(lamps[i][k]));
-  set(u, 'uDyn', 1); set(u, 'uDyn2', 1); const blobs = [], beams = [], fwd = [-V.b[0], -V.b[1], -V.b[2]];
-  const D = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uLocal', o.light); set(u, 'uGloss', o.gloss || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uBrake', o.brake || 0); mesh(m); }; actors.draw(eye, fwd, D, blobs, beams, ride);
+  set(u, 'uDyn', 1); set(u, 'uDyn2', 1); const blobs = [], beams = [];
+  const D = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uLocal', o.light); set(u, 'uGloss', o.gloss || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uBrake', o.brake || 0); mesh(m); }; actors.draw(eye, F, D, blobs, beams, ride);
   const me = !ride.car && body.figure(); if (me) { D(actors.models.peds[me.kind][me.v], G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: city.sample(me.x, me.y + 1.4, me.z) }); blobs.push([me.x, city.groundY(me.x, me.z) + .06, me.z, 0, .45, .45]); }
   use(P.water, { ...U, uDyn: 0 }); mesh(water);
   use(P.sky, { ...U, uTan: [V.tan * w / h, V.tan] }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -164,4 +165,4 @@ function draw() {
   if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && $('go').textContent.includes('continue')) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
 function frame(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; tick(dt); draw(); hud(dt); requestAnimationFrame(frame); }
 $('go').textContent = 'Click to start'; requestAnimationFrame(frame);
-window.game = { body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats: { indices: world.count, halos: city.halos.length, cars: actors.cars.length, peds: actors.peds.length } };
+window.game = { body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats };

@@ -8,6 +8,9 @@ export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY 
 // The stepped market (LX = its centre line) climbs north from the city to a lookout terrace.
 export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167;
 export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } return CURB + TOP; }
+// Number of the map chunk at x, z: one per block in and around the city, larger ones for the backdrop
+export const CHUNK = 64, FAR_CHUNK = 512;
+export const chunkAt = (x, z) => { const s = x > -CHUNK && x < EX + CHUNK && z > L3 - CHUNK && z < PIER[2] ? CHUNK : FAR_CHUNK; return (s === CHUNK ? 0 : 2 ** 26) + (Math.floor(x / s) + 4096) * 8192 + Math.floor(z / s) + 4096; };
 export const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const CITY_SEED = 852;
 // Every part of the city draws from its own stream, seeded by the city seed and a stable name, so changing one block leaves the others alone.
@@ -465,5 +468,5 @@ export function buildCity() {
   }
   for (let i = 0, f = m.f, c = [0, 0, 0]; i < m.n; i++) { const o = i * S; if (f[o + 12] > .5) continue; sample(f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], c); f[o + 13] = c[0]; f[o + 14] = c[1]; f[o + 15] = c[2]; }
 
-  return { mesh: m, lamps, halos, idle, foot, music, lanes, sample, near, groundY, doors, hotels, unitCount: units.length };
+  return { mesh: m, chunks: m.chunk(chunkAt), lamps, halos, idle, foot, music, lanes, sample, near, groundY, doors, hotels, unitCount: units.length };
 }

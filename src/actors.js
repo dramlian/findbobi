@@ -84,19 +84,26 @@ export function createActors(gl, city) {
     for (let n = 0; n < 20; n++) { const i = R() * (NI + 1) | 0, j = R() * (NJ + 1) | 0, d = R() * 4 | 0; if (!inside(i + DIR[d][0], j + DIR[d][1])) continue; const p = laneAt(i, j, d, 30); if (Math.hypot(p[0] - player.x, p[1] - player.z) < 170 || cars.some(o => o !== c && Math.hypot(o.x - p[0], o.z - p[1]) < 9 && !o.curb)) continue; Object.assign(c, { mode: 'ai', i, j, d, s: 30 - GAP, turn: null, off: 0, v: 0, y: 0, roll: 0, steer: 0 }); carPos(c); return; }
   }
 
+  // Everything a driver may react to, by map square, so that each car looks only at its surroundings. Nothing beyond 27 m matters to update().
+  const NEAR = 32, squares = new Map(), sq = (x, z) => Math.floor(x / NEAR) * 4096 + Math.floor(z / NEAR);
+  const put = (o, list) => { const k = sq(o.x, o.z); let s = squares.get(k); if (!s) squares.set(k, s = { cars: [], cross: [] }); s[list].push(o); };
+  function around(c, near, cross) { near.length = cross.length = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const s = squares.get(sq(c.x + i * NEAR, c.z + j * NEAR)); if (s) { for (const o of s.cars) near.push(o); for (const p of s.cross) cross.push(p); } } }
+  const near = [], crossing = [];
+
   function update(dt, player) {
-    time += dt; horn = 0; const sg = signal(time), crossing = peds.filter(p => p.cross);
+    time += dt; horn = 0; const sg = signal(time); squares.clear(); for (const c of cars) if (!c.curb) put(c, 'cars'); for (const p of peds) if (p.cross) put(p, 'cross');
     const pc = cars.find(c => c.mode === 'player');
     for (const c of cars) {
       if (c.mode !== 'ai') { recycle(c, player); continue; }
+      around(c, near, crossing);
       { // pull out around anything standing in the lane
         const sx = Math.sin(c.a), sz = Math.cos(c.a), bx = c.x + sz * c.off, bz = c.z - sx * c.off; let want = 0;
-        if (!c.turn) for (const o of cars) if (o.mode !== 'ai' && !o.curb && Math.abs(o.v) < 1.5) { const dx = o.x - bx, dz = o.z - bz, f = dx * sx + dz * sz, l = dx * sz - dz * sx, q = Math.abs(Math.sin(o.a) * sx + Math.cos(o.a) * sz), ow = q * o.hw + Math.sqrt(1 - Math.min(1, q * q)) * o.hl; if (f > -(c.hl + o.hl + 1) && f < 22 && Math.abs(l) < c.hw + ow + .3) { const need = c.hw + ow + .45 - l; if (need < 3.7) want = Math.max(want, need); } }
+        if (!c.turn) for (const o of near) if (o.mode !== 'ai' && !o.curb && Math.abs(o.v) < 1.5) { const dx = o.x - bx, dz = o.z - bz, f = dx * sx + dz * sz, l = dx * sz - dz * sx, q = Math.abs(Math.sin(o.a) * sx + Math.cos(o.a) * sz), ow = q * o.hw + Math.sqrt(1 - Math.min(1, q * q)) * o.hl; if (f > -(c.hl + o.hl + 1) && f < 22 && Math.abs(l) < c.hw + ow + .3) { const need = c.hw + ow + .45 - l; if (need < 3.7) want = Math.max(want, need); } }
         const st = Math.max(.5, c.v * .4) * dt, dO = Math.max(-st, Math.min(st, want - c.off)); c.off += dO; c.lean = dO / dt / (c.v + 2);
       }
       const fx = Math.sin(c.a), fz = Math.cos(c.a); let room = 60, byCar = false, byPlayer = false;
       const see = (x, z, el, ew, tag) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (f > 0 && l < c.hw + ew + .12) { const g = f - c.hl - el; if (g < room) { room = g; byCar = tag === 1; byPlayer = tag === 2; } } };
-      if (c.ghost <= 0) for (const o of cars) if (o !== c && !o.curb) { const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz < 700) { const k = Math.abs(Math.sin(o.a) * fx + Math.cos(o.a) * fz), n = Math.sqrt(1 - Math.min(1, k * k)); if (o.mode !== 'ai' || Math.sin(o.a) * fx + Math.cos(o.a) * fz > -.7) see(o.x, o.z, k * o.hl + n * o.hw, k * o.hw + n * o.hl, o.mode === 'player' ? 2 : 1); } }
+      if (c.ghost <= 0) for (const o of near) if (o !== c && !o.curb) { const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz < 700) { const k = Math.abs(Math.sin(o.a) * fx + Math.cos(o.a) * fz), n = Math.sqrt(1 - Math.min(1, k * k)); if (o.mode !== 'ai' || Math.sin(o.a) * fx + Math.cos(o.a) * fz > -.7) see(o.x, o.z, k * o.hl + n * o.hw, k * o.hw + n * o.hl, o.mode === 'player' ? 2 : 1); } }
       if (player.y < 1.5 && !pc) see(player.x, player.z, .5, .5, 2); for (const p of crossing) see(p.x, p.z, .4, .4, 0);
       if (!c.turn) { const L = segLen(c.d), stop = L - c.hl - .4 - c.s, g = c.d % 2 ? sg.ns : sg.ew; if (g < 2 && stop > -1.2 && (g === 0 || stop > c.v * .6)) room = Math.min(room, Math.max(0, stop) + 1.2); }
       const want = Math.min(c.turn && c.turn.nd !== c.d ? 4.5 : c.vmax, Math.max(0, (room - 1.3) * 1.3)); c.v += Math.max(-14 * dt, Math.min(3.2 * dt, want - c.v)); if (c.v < .05 && want < .1) c.v = 0;
@@ -133,9 +140,9 @@ export function createActors(gl, city) {
     for (const b of boats) { if (b.p) { const q = ((time + b.t) % b.p) / b.p, f = q < .5 ? Math.min(1, q / .42) : 1 - Math.min(1, (q - .5) / .42), e = f * f * (3 - 2 * f); b.x = b.x0 + (b.x1 - b.x0) * e; b.z = b.z0 + (b.z1 - b.z0) * e; b.a = Math.atan2(b.x1 - b.x0, b.z1 - b.z0); } else { b.x += b.v * dt; if (b.x > 1100) b.x = -700; if (b.x < -700) b.x = 1100; b.a = b.v > 0 ? Math.PI / 2 : -Math.PI / 2; } }
     return { horn };
   }
-  function draw(eye, fwd, D, blob, beams, ride) {
-    const vis = (x, z, r, far) => { const dx = x - eye[0], dz = z - eye[2]; return dx * dx + dz * dz < far * far && dx * fwd[0] + dz * fwd[2] > -r; };
-    for (const c of cars) if (vis(c.x, c.z, 8, eye[1] > 25 ? 900 : 330)) {
+  function draw(eye, F, D, blob, beams, ride) {
+    const vis = (x, y, z, r, far) => { const dx = x - eye[0], dz = z - eye[2]; return dx * dx + dz * dz < far * far && F.ball(x, y, z, r); };
+    for (const c of cars) if (vis(c.x, (c.y || 0) + 1.5, c.z, 14 /* reaches its headlight beams */, eye[1] > 25 ? 900 : 330)) {
       const y = c.y || 0, light = city.sample(c.x, 1.5, c.z), opt = { t1: c.tint, light, gloss: 1, swing: c.spin, steer: c.steer, brake: c.brake }, base = modelMat(c.x, y, c.z, c.a - (c.mode === 'ai' ? c.lean || 0 : 0), 1, c.roll || 0), g = city.groundY(c.x, c.z);
       if (ride.car === c && !ride.chase) {
         const o = ride.spec(c), dz = Math.max(o.cz - .42, o.eye[2] + .56), top = o.belt - .02, big = c.k === 'bus' || c.k === 'truck' || c.k === 'mini';
@@ -143,7 +150,7 @@ export function createActors(gl, city) {
       } else D(c.mesh, base, opt);
       blob.push([c.x, g + .035, c.z, c.a, c.hw * 1.45, c.hl * 1.2]); if (c.mode === 'ai') { const q = c.hl + 3.6; beams.push([c.x + Math.sin(c.a) * q, g + .05, c.z + Math.cos(c.a) * q, c.a, 1.7, 4.2]); }
     }
-    for (const p of peds) if (vis(p.x, p.z, 2, 120)) { const y = city.groundY(p.x, p.z); if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ D((p.sit ? M.sit : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
+    for (const p of peds) { const y = city.groundY(p.x, p.z); if (!vis(p.x, y + 1, p.z, 2, 120)) continue; if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ D((p.sit ? M.sit : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
     if (plane.on) D(M.plane, modelMat(plane.x, plane.y, plane.z, plane.a, 1, plane.roll), { light: [.35, .3, .3] });
     for (const b of boats) D(b.mesh, modelMat(b.x, b.y + Math.sin(time * .8 + b.x * .1) * .12, b.z, b.a, b.s || 1, Math.sin(time * .7 + b.z) * .02), { light: [.15, .13, .12] });
   }

@@ -5,10 +5,13 @@ export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return 
 export const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export const S = 16; // floats per vertex: pos3 nor3 uv2 layer1 col3 em1 night3
-class Index { // growable triangle list; push takes three or six indices
-  constructor(n) { this.a = new Uint32Array(n); this.length = 0; }
+// Detail tiers: how far away a shape can be left out because it is only about a pixel thick. Tier 0 is always drawn.
+export const TIER_FAR = [Infinity, 450, 150];
+const tierOf = w => w <= .25 ? 2 : w <= .9 ? 1 : 0, mid = (a, b, c) => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+class Index { // growable triangle list; push takes three or six indices. k = detail tier per triangle, tier = the one being written
+  constructor(n) { this.a = new Uint32Array(n); this.k = new Uint8Array(Math.ceil(n / 3) + 2); this.length = 0; this.tier = 0; }
   push(a, b, c, d, e, f) {
-    let n = this.length; if (n + 6 > this.a.length) { const g = new Uint32Array(this.a.length * 2); g.set(this.a); this.a = g; } const t = this.a;
+    let n = this.length; if (n + 6 > this.a.length) { const g = new Uint32Array(this.a.length * 2); g.set(this.a); this.a = g; const k = new Uint8Array(Math.ceil(g.length / 3) + 2); k.set(this.k); this.k = k; } const t = this.a, q = n / 3; this.k[q] = this.k[q + 1] = this.tier;
     t[n++] = a; t[n++] = b; t[n++] = c; if (d !== undefined) { t[n++] = d; t[n++] = e; t[n++] = f; } this.length = n;
   }
 }
@@ -33,11 +36,12 @@ export class Mesh {
   box(x0, y0, z0, x1, y1, z1, col, layer = 0, em = 0, bottom = true) { const r = [x0, x1, z0, z1]; this.hexa(y0, r, y1, r, col, layer, em, bottom); }
   // tapered box: bottom rect b, top rect t, each [x0,x1,z0,z1]
   hexa(y0, b, y1, t, col, layer = 0, em = 0, bottom = true) {
+    this.ix.tier = tierOf(mid(Math.max(b[1] - b[0], t[1] - t[0]), Math.abs(y1 - y0), Math.max(b[3] - b[2], t[3] - t[2])));
     const A = [b[0], y0, b[3]], B = [b[1], y0, b[3]], C = [b[1], y0, b[2]], D = [b[0], y0, b[2]];
     const E = [t[0], y1, t[3]], F = [t[1], y1, t[3]], G = [t[1], y1, t[2]], H = [t[0], y1, t[2]];
     this.quad(A, B, F, E, layer, col, undefined, em); this.quad(B, C, G, F, layer, col, undefined, em);
     this.quad(C, D, H, G, layer, col, undefined, em); this.quad(D, A, E, H, layer, col, undefined, em);
-    this.quad(E, F, G, H, layer, col, undefined, em); if (bottom) this.quad(D, C, B, A, layer, col, undefined, em);
+    this.quad(E, F, G, H, layer, col, undefined, em); if (bottom) this.quad(D, C, B, A, layer, col, undefined, em); this.ix.tier = 0;
   }
   // cylinder / cone between two points
   tube(p, q, r0, r1, sides, col, em = 0, caps = true) {
@@ -46,18 +50,22 @@ export class Mesh {
     let a = [h[1] * d[2] - h[2] * d[1], h[2] * d[0] - h[0] * d[2], h[0] * d[1] - h[1] * d[0]]; const m = Math.hypot(...a); a = a.map(v => v / m);
     const b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
     const P = (c, r, k) => { const t = k / sides * Math.PI * 2, s = Math.sin(t) * r, o = Math.cos(t) * r; return [c[0] + a[0] * o + b[0] * s, c[1] + a[1] * o + b[1] * s, c[2] + a[2] * o + b[2] * s]; };
+    this.ix.tier = tierOf(2 * Math.max(r0, r1));
     for (let k = 0; k < sides; k++) {
       const p0 = P(p, r0, k), p1 = P(p, r0, k + 1), q1 = P(q, r1, k + 1), q0 = P(q, r1, k);
       this.quad(p0, p1, q1, q0, 0, col, undefined, em);
       if (caps) { if (r1 > .001) this.quad(q0, q1, q, q, 0, col, undefined, em); if (r0 > .001) this.quad(p1, p0, p, p, 0, col, undefined, em); }
     }
+    this.ix.tier = 0;
   }
   blob(x, y, z, rx, ry, rz, col, layer = 0, n = 7, m = 4, em = 0) {
     const P = (i, j) => { const a = i / n * Math.PI * 2, b = (j / m - .5) * Math.PI; return [x + Math.cos(a) * Math.cos(b) * rx, y + Math.sin(b) * ry, z - Math.sin(a) * Math.cos(b) * rz]; };
+    this.ix.tier = tierOf(2 * mid(rx, ry, rz));
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const k = .78 + .3 * j / m, c = [col[0] * k, col[1] * k, col[2] * k], a = P(i, j), b = P(i + 1, j), e = P(i + 1, j + 1), f = P(i, j + 1);
       j === 0 ? this.quad(a, e, f, f, layer, c, undefined, em) : this.quad(a, b, e, f, layer, c, undefined, em);
     }
+    this.ix.tier = 0;
   }
   // smooth-shaded limb between two points; rz squashes the second axis
   limb(p, q, r0, r1, col, sides = 7, flat = 1, layer = 0, uv = [0, 0, 1, 0]) {
@@ -65,13 +73,31 @@ export class Mesh {
     const a0 = Math.abs(d[0]) > .9 ? [0, 0, 1] : [1, 0, 0], k = a0[0] * d[0] + a0[1] * d[1] + a0[2] * d[2]; let a = [a0[0] - d[0] * k, a0[1] - d[1] * k, a0[2] - d[2] * k]; const m = Math.hypot(...a); a = a.map(v => v / m);
     const b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]], base = this.n;
     for (let i = 0; i <= sides; i++) { const t = i / sides * Math.PI * 2, c = Math.cos(t), s = Math.sin(t) * flat, n = [a[0] * c + b[0] * s / flat, a[1] * c + b[1] * s / flat, a[2] * c + b[2] * s / flat]; for (const [o, r] of [[p, r0], [q, r1]]) this.vert([o[0] + (a[0] * c + b[0] * s) * r, o[1] + (a[1] * c + b[1] * s) * r, o[2] + (a[2] * c + b[2] * s) * r], n[0], n[1], n[2], uv[0] + (uv[2] - uv[0]) * i / sides, o === p ? uv[3] : uv[1], layer, col, 0); }
-    for (let i = 0; i < sides; i++) { const j = base + i * 2; this.ix.push(j, j + 2, j + 3, j, j + 3, j + 1); }
+    this.ix.tier = tierOf(2 * Math.max(r0, r1)); for (let i = 0; i < sides; i++) { const j = base + i * 2; this.ix.push(j, j + 2, j + 3, j, j + 3, j + 1); } this.ix.tier = 0;
   }
   // smooth-shaded ellipsoid
   ball(x, y, z, rx, ry, rz, col, n = 8, m = 6, em = 0, layer = 0, uv = [0, 0, 0, 0]) {
     const base = this.n;
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, b = (j / m - .5) * Math.PI, X = Math.cos(a) * Math.cos(b), Y = Math.sin(b), Z = -Math.sin(a) * Math.cos(b), l = Math.hypot(X / rx, Y / ry, Z / rz); this.vert([x + X * rx, y + Y * ry, z + Z * rz], X / rx / l, Y / ry / l, Z / rz / l, uv[0] + (uv[2] - uv[0]) * i / n, uv[3] + (uv[1] - uv[3]) * j / m, layer, col, em); }
-    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = base + j * (n + 1) + i; this.ix.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1); }
+    this.ix.tier = tierOf(2 * mid(rx, ry, rz)); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = base + j * (n + 1) + i; this.ix.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1); } this.ix.tier = 0;
+  }
+  // Sort the triangles by detail tier and map chunk, so that drawChunks() can skip what is out of view. cell(x, z) numbers the chunk of a point, below 2^32.
+  // The vertices stay where they are. Upload afterwards and hand the returned list to drawChunks().
+  chunk(cell) {
+    const { f } = this, { a, k, length } = this.ix, byKey = new Map(), list = [], of = new Int32Array(length / 3).fill(-1); let last = NaN, c;
+    const same = (p, q) => f[p] === f[q] && f[p + 1] === f[q + 1] && f[p + 2] === f[q + 2];
+    const grow = (c, v) => { const { lo, hi } = c, x = f[v], y = f[v + 1], z = f[v + 2]; if (x < lo[0]) lo[0] = x; if (x > hi[0]) hi[0] = x; if (y < lo[1]) lo[1] = y; if (y > hi[1]) hi[1] = y; if (z < lo[2]) lo[2] = z; if (z > hi[2]) hi[2] = z; };
+    for (let t = 0; t < of.length; t++) {
+      const i = a[t * 3] * S, j = a[t * 3 + 1] * S, l = a[t * 3 + 2] * S;
+      if (same(i, j) || same(j, l) || same(i, l)) continue; // tube caps and ball poles leave triangles without area
+      const key = k[t] * 2 ** 32 + cell((f[i] + f[j] + f[l]) / 3, (f[i + 2] + f[j + 2] + f[l + 2]) / 3); if (key !== last) c = byKey.get(last = key); // neighbours mostly share a chunk
+      if (!c) { byKey.set(key, c = { id: list.length, tier: k[t], start: 0, count: 0, lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] }); list.push(c); }
+      of[t] = c.id; c.count += 3; grow(c, i); grow(c, j); grow(c, l);
+    }
+    const order = [...list].sort((p, q) => p.tier - q.tier || p.lo[0] - q.lo[0] || p.lo[2] - q.lo[2]), at = new Uint32Array(list.length); let n = 0;
+    for (const c of order) { c.start = at[c.id] = n; n += c.count; }
+    const out = new Uint32Array(n); for (let t = 0; t < of.length; t++) if (of[t] >= 0) { const o = at[of[t]]; out[o] = a[t * 3]; out[o + 1] = a[t * 3 + 1]; out[o + 2] = a[t * 3 + 2]; at[of[t]] += 3; }
+    this.ix.a = out; this.ix.length = n; return order;
   }
   upload(gl) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -102,6 +128,23 @@ export function viewProj(pos, yaw, pitch, fov, aspect, near, far) {
   const dot = v => v[0] * pos[0] + v[1] * pos[1] + v[2] * pos[2], tx = -dot(r), ty = -dot(u), tz = -dot(b);
   const m = new Float32Array([A * r[0], t * u[0], C * b[0], -b[0], A * r[1], t * u[1], C * b[1], -b[1], A * r[2], t * u[2], C * b[2], -b[2], A * tx, t * ty, C * tz + D, -tz]);
   return { m, r, u, b, tan: Math.tan(fov / 2) };
+}
+// What the camera can see: box(lo, hi) and ball(x, y, z, r) are false only when the shape is certainly out of view.
+export function frustum(m) {
+  const P = []; for (let i = 0; i < 3; i++) for (const s of [1, -1]) { const p = [0, 1, 2, 3].map(c => m[c * 4 + 3] + s * m[c * 4 + i]), l = Math.hypot(p[0], p[1], p[2]); P.push(p.map(v => v / l)); }
+  return {
+    box(lo, hi) { for (const p of P) if (p[0] * (p[0] > 0 ? hi[0] : lo[0]) + p[1] * (p[1] > 0 ? hi[1] : lo[1]) + p[2] * (p[2] > 0 ? hi[2] : lo[2]) + p[3] < 0) return false; return true; },
+    ball(x, y, z, r) { for (const p of P) if (p[0] * x + p[1] * y + p[2] * z + p[3] < -r) return false; return true; }
+  };
+}
+// Draw the chunks in view, neighbours in the index buffer together. zoom > 1 keeps small detail visible from further away.
+export function drawChunks(gl, mesh, chunks, F, eye, zoom = 1) {
+  gl.bindVertexArray(mesh.vao); let from = 0, to = 0, drawn = 0, calls = 0; const flush = () => { if (to > from) { gl.drawElements(gl.TRIANGLES, to - from, gl.UNSIGNED_INT, from * 4); drawn += to - from; calls++; } };
+  for (const c of chunks) {
+    const { lo, hi } = c; if (c.tier && Math.hypot(Math.max(lo[0] - eye[0], 0, eye[0] - hi[0]), Math.max(lo[1] - eye[1], 0, eye[1] - hi[1]), Math.max(lo[2] - eye[2], 0, eye[2] - hi[2])) > TIER_FAR[c.tier] * zoom) continue;
+    if (!F.box(lo, hi)) continue; if (c.start !== to) { flush(); from = c.start; } to = c.start + c.count;
+  }
+  flush(); return { drawn, calls };
 }
 export const modelMat = (x, y, z, a, s = 1, roll = 0) => {
   const c = Math.cos(a), n = Math.sin(a), cr = Math.cos(roll), sr = Math.sin(roll);
