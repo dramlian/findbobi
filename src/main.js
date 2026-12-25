@@ -9,7 +9,7 @@ import { SHOPS } from './rooms.js';
 import { createBody } from './body.js';
 const $ = id => document.getElementById(id), { clamp, smooth, mix3 } = G;
 const canvas = $('c'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-if (!gl) { $('go').textContent = 'This game needs WebGL 2. Please enable hardware acceleration.'; throw new Error('no webgl2'); }
+if (!gl) { $('go').textContent = 'Hra potrebuje WebGL 2. Zapni v prehliadači hardvérovú akceleráciu.'; throw new Error('no webgl2'); }
 
 // ---------- resources ----------
 paint(); const tex = uploadTextures(gl), city = buildCity(), foot = city.foot;
@@ -35,9 +35,11 @@ function target() {
   if (d && (!c || shops.gap(d) - aim(d.x, d.z) * 1.2 <= ride.gap(c) - aim(c.x, c.z) * 1.2)) return { door: d, text: `Enter the ${SHOPS[d.type][0]}` };
   return c ? { car: c, text: `${c.mode === 'ai' ? 'Take' : 'Drive'} the ${NAMES[c.k][0].toLowerCase()}` } : null;
 }
-function start() { playing = true; menu.style.display = 'none'; audio.init(); const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); }
-function pause() { playing = false; menu.style.display = 'flex'; $('go').textContent = 'Click to continue'; for (const k in keys) keys[k] = false; audio.pause(); }
-menu.addEventListener('click', start);
+let begun = false; // the game has started at least once
+function start() { playing = begun = true; menu.style.display = 'none'; menu.className = ''; if (navigator.userActivation?.hasBeenActive ?? true) audio.init(); const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); }
+function pause() { playing = false; menu.style.display = 'flex'; $('go').textContent = 'Klikni a pokračuj'; for (const k in keys) keys[k] = false; audio.pause(); }
+menu.addEventListener('click', start); $('home').addEventListener('click', e => e.stopPropagation());
+for (const e of ['mousedown', 'keydown']) addEventListener(e, () => { if (playing) audio.init(); }, { once: true }); // browsers allow sound only after a click or key
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing) pause(); });
 const look = (dx, dy) => { ride.look(); player.yaw -= dx * .002 * fov; player.pitch = clamp(player.pitch - dy * .002 * fov, -1.5, 1.5); };
 addEventListener('mousemove', e => { if (!playing) return; if (document.pointerLockElement) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200)); else if (drag) { look((e.clientX - drag[0]) * 1.6, (e.clientY - drag[1]) * 1.6); drag = [e.clientX, e.clientY]; } });
@@ -161,8 +163,8 @@ function tick(dt) {
   if (playing) audio.update(smooth(EZ - 25, QUAY, player.z), pl.on ? smooth(620, 60, pd) : 0, smooth(48, 8, md));
 }
 function draw() {
-  if (body.third && !ride.car && (playing || $('go').textContent.includes('continue'))) return shops.room ? renderRoom(body.eye(), player.yaw, player.pitch) : render(body.eye(), player.yaw, player.pitch);
-  if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && $('go').textContent.includes('continue')) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
+  if (body.third && !ride.car && (playing || begun)) return shops.room ? renderRoom(body.eye(), player.yaw, player.pitch) : render(body.eye(), player.yaw, player.pitch);
+  if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && begun) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
 function frame(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; tick(dt); draw(); hud(dt); requestAnimationFrame(frame); }
-$('go').textContent = 'Click to start'; requestAnimationFrame(frame);
+start(); say('Klikni a rozhliadaj sa myšou.\nW A S D: chôdza     Esc: ovládanie', 9); requestAnimationFrame(frame);
 window.game = { body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats };

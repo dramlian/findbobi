@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8"><title>Bobi</title>
+<script>try{if(!localStorage.getItem("bobi.done"))location.replace("./")}catch{}</script>
+<link rel="modulepreload" href="src/gl.js">
+<link rel="modulepreload" href="src/textures.js">
+<link rel="modulepreload" href="src/city.js">
+<link rel="modulepreload" href="src/actors.js">
+<link rel="modulepreload" href="src/people.js">
+<link rel="modulepreload" href="src/vehicles.js">
+<link rel="modulepreload" href="src/drive.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/hotels.js">
+<style>
+html,body{margin:0;height:100%;background:#07060c;overflow:hidden;font-family:"Trebuchet MS","Microsoft JhengHei",sans-serif;color:#fff;user-select:none}
+canvas#c{width:100vw;height:100vh;display:block}
+.hud{position:fixed;pointer-events:none;text-shadow:2px 2px 0 #000,0 0 6px #000}
+#clock{top:18px;right:26px;font:700 34px "Courier New",monospace;color:#ffd35c}
+#street{right:26px;bottom:24px;text-align:right;font-size:26px;font-weight:700;color:#ffe9b0}
+#street small{display:block;font-size:20px;color:#ff8a70}
+#mini{position:fixed;left:22px;bottom:22px;width:170px;height:170px;border-radius:50%;border:3px solid #111;box-shadow:0 0 0 2px #c9a24a;pointer-events:none}
+#sub{left:0;right:0;bottom:13%;text-align:center;font-size:23px;white-space:pre-line}
+#hint{left:0;right:0;bottom:8%;text-align:center;font-size:16px;color:#ffd35c}
+#speed{display:none;left:214px;bottom:20px;font:700 38px "Courier New",monospace;color:#ffd35c}#speed small{font-size:17px}#speed i{display:block;font:400 14px "Trebuchet MS",sans-serif;color:#eee}
+#dot{left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fffc;border-radius:50%}
+#big{position:fixed;inset:0;margin:auto;max-width:92vw;max-height:88vh;border:3px solid #c9a24a;display:none;pointer-events:none}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(#0008,#0002 45%,#000b)}
+#menu h1{margin:0;font-size:clamp(44px,8vw,104px);letter-spacing:.04em;color:#ff5a78;text-shadow:0 0 6px #ffb3c0,0 0 26px #ff2255,4px 4px 0 #300;text-align:center}
+#menu b{font-size:24px;color:#ffe08a;text-shadow:1px 1px 3px #000}
+#menu p{line-height:1.9;color:#eee;text-align:center;text-shadow:1px 1px 3px #000}
+kbd{background:#0009;border:1px solid #c9a24a;border-radius:4px;padding:1px 7px;font-family:inherit}
+#menu.load{background:#07060c}#menu.load>:not(#go){display:none}#home{color:#8ff2ff;font-size:20px;padding:8px 16px}
+</style></head><body>
+<canvas id="c"></canvas><div id="fade"></div>
+<div id="dot" class="hud"></div><div id="clock" class="hud"></div><div id="street" class="hud"></div>
+<div id="speed" class="hud"></div><div id="sub" class="hud"></div><div id="hint" class="hud"></div>
+<canvas id="mini" width="170" height="170"></canvas><canvas id="big"></canvas>
+<div id="menu" class="load"><h1>PAUZA</h1><b id="go">Načítavam…</b>
+<p><kbd>W A S D</kbd> chôdza &nbsp; <kbd>Myš</kbd> rozhliadanie &nbsp; <kbd>Pravé tlačidlo</kbd> priblíženie &nbsp; <kbd>Shift</kbd> beh &nbsp; <kbd>Medzerník</kbd> skok<br>
+<kbd>F</kbd> vojsť do obchodu alebo hotela / nastúpiť do auta / vystúpiť &nbsp; <kbd>E</kbd> rozprávať sa &nbsp; <kbd>C</kbd> zmena pohľadu<br>
+<kbd>Medzerník</kbd> ručná brzda &nbsp; <kbd>H</kbd> klaksón &nbsp; <kbd>M</kbd> mapa &nbsp; <kbd>T</kbd> posunúť o hodinu &nbsp; <kbd>N</kbd> zvuk<br>
+Presun: <kbd>1</kbd> schodový trh &nbsp; <kbd>2</kbd> nočný trh &nbsp; <kbd>3</kbd> vyhliadka &nbsp; <kbd>4</kbd> prístav</p><a id="home" href="./">Späť do menu</a></div>
+<script type="module" src="src/main.js"></script></body></html>

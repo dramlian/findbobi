@@ -1,42 +1,26 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Neon Harbour 1980</title>
-<link rel="modulepreload" href="src/gl.js">
-<link rel="modulepreload" href="src/textures.js">
-<link rel="modulepreload" href="src/city.js">
-<link rel="modulepreload" href="src/actors.js">
-<link rel="modulepreload" href="src/people.js">
-<link rel="modulepreload" href="src/vehicles.js">
-<link rel="modulepreload" href="src/drive.js">
-<link rel="modulepreload" href="src/audio.js">
-<link rel="modulepreload" href="src/hotels.js">
+<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Bobi</title>
 <style>
-html,body{margin:0;height:100%;background:#07060c;overflow:hidden;font-family:"Trebuchet MS","Microsoft JhengHei",sans-serif;color:#fff;user-select:none}
-canvas#c{width:100vw;height:100vh;display:block}
-.hud{position:fixed;pointer-events:none;text-shadow:2px 2px 0 #000,0 0 6px #000}
-#clock{top:18px;right:26px;font:700 34px "Courier New",monospace;color:#ffd35c}
-#street{right:26px;bottom:24px;text-align:right;font-size:26px;font-weight:700;color:#ffe9b0}
-#street small{display:block;font-size:20px;color:#ff8a70}
-#mini{position:fixed;left:22px;bottom:22px;width:170px;height:170px;border-radius:50%;border:3px solid #111;box-shadow:0 0 0 2px #c9a24a;pointer-events:none}
-#sub{left:0;right:0;bottom:13%;text-align:center;font-size:23px;white-space:pre-line}
-#hint{left:0;right:0;bottom:8%;text-align:center;font-size:16px;color:#ffd35c}
-#speed{display:none;left:214px;bottom:20px;font:700 38px "Courier New",monospace;color:#ffd35c}#speed small{font-size:17px}#speed i{display:block;font:400 14px "Trebuchet MS",sans-serif;color:#eee}
-#dot{left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fffc;border-radius:50%}
-#big{position:fixed;inset:0;margin:auto;max-width:92vw;max-height:88vh;border:3px solid #c9a24a;display:none;pointer-events:none}
-#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(#0008,#0002 45%,#000b)}
-#menu h1{margin:0;font-size:clamp(44px,8vw,104px);letter-spacing:.04em;color:#ff5a78;text-shadow:0 0 6px #ffb3c0,0 0 26px #ff2255,4px 4px 0 #300;text-align:center}
-#menu h2{margin:0 0 34px;font-size:clamp(20px,3vw,36px);font-weight:400;letter-spacing:.35em;color:#8ff2ff;text-shadow:0 0 14px #0bd}
-#menu b{font-size:24px;color:#ffe08a;text-shadow:1px 1px 3px #000}
-#menu p{line-height:1.9;color:#eee;text-align:center;text-shadow:1px 1px 3px #000}
-kbd{background:#0009;border:1px solid #c9a24a;border-radius:4px;padding:1px 7px;font-family:inherit}
+html,body{margin:0;height:100%;overflow:hidden;background:#14101c;color:#fff;font-family:"Comic Sans MS","Comic Neue","Chalkboard SE",cursive;user-select:none}
+#menu,#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:1.8vh;padding-left:7vw;box-sizing:border-box}
+#menu canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+h1{margin:0;font:400 min(23vh,17vw)/.95 Impact,"Arial Black",sans-serif;color:#ffd23f;-webkit-text-stroke:min(1.4vh,1vw) #0d0a14;paint-order:stroke fill;transform:rotate(-3deg);transform-origin:left}
+h2{margin:0 0 3vh;font-size:min(3.6vh,3vw);width:max-content;max-width:80vw;background:#fff;color:#14101c;padding:.3em .8em;border:4px solid #0d0a14}
+button{font-family:inherit;font-weight:700;font-size:min(3.4vh,26px);line-height:1.2;width:max-content;min-width:13em;text-align:left;padding:.55em 1em;color:#14101c;background:#ffd23f;border:4px solid #0d0a14;box-shadow:6px 6px 0 #0d0a14;cursor:pointer}
+button small{display:block;font-size:.65em;font-weight:400}
+button:hover:not(:disabled),button:focus-visible{background:#fff;outline:0}button:active:not(:disabled){transform:translate(4px,4px);box-shadow:2px 2px 0 #0d0a14}
+button:disabled{background:#8b8794;cursor:default}
+#book{position:fixed;inset:0;display:none;cursor:pointer}
+#page{position:absolute;background:#f7f1e1}
+#page canvas,#page svg{position:absolute;pointer-events:none}#page svg{inset:0;width:100%;height:100%;overflow:visible}
+.panel{animation:pop .28s cubic-bezier(.2,1.5,.5,1)}.text{animation:show .18s}
+@keyframes pop{from{transform:scale(.92);opacity:0}}@keyframes show{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.panel,.text{animation:none}}
+.text{position:absolute;color:#14101c;font-weight:700;line-height:1.22;text-align:center;transform:translate(-50%,-50%);width:max-content}
+#tip{position:absolute;right:14px;bottom:8px;font-size:15px;color:#cfc8dc}#skip{position:absolute;right:14px;top:10px;min-width:0;box-shadow:none;font-size:15px;padding:.3em .8em;display:none;z-index:2}
+#end{display:none;background:#0d0a14f2}#end p{margin:0 0 2vh;font-size:min(3.4vh,26px);max-width:30em;line-height:1.5}
 </style></head><body>
-<canvas id="c"></canvas><div id="fade"></div>
-<div id="dot" class="hud"></div><div id="clock" class="hud"></div><div id="street" class="hud"></div>
-<div id="speed" class="hud"></div><div id="sub" class="hud"></div><div id="hint" class="hud"></div>
-<canvas id="mini" width="170" height="170"></canvas><canvas id="big"></canvas>
-<div id="menu"><h1>NEON HARBOUR</h1><h2>香港 1980</h2><b id="go">Loading…</b>
-<p><kbd>W A S D</kbd> walk &nbsp; <kbd>Mouse</kbd> look &nbsp; <kbd>Right click</kbd> zoom &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump<br>
-<kbd>E</kbd> talk &nbsp; <kbd>T</kbd> skip an hour &nbsp; <kbd>M</kbd> map &nbsp; <kbd>N</kbd> sound &nbsp; <kbd>Esc</kbd> pause<br>
-<kbd>F</kbd> enter an open shop or hotel / take any vehicle / get out &nbsp; <kbd>C</kbd> first / third person &nbsp; <kbd>Space</kbd> handbrake &nbsp; <kbd>H</kbd> horn<br>
-Jump to: <kbd>1</kbd> step market &nbsp; <kbd>2</kbd> night market &nbsp; <kbd>3</kbd> lookout &nbsp; <kbd>4</kbd> harbour</p></div>
-<script type="module" src="src/main.js"></script></body></html>
+<div id="menu"><canvas id="cover"></canvas><h1>BOBI</h1><h2>stratený v Hongkongu</h2><button id="read"></button><button id="play"></button></div>
+<div id="book"><div id="page"></div><button id="skip">Preskočiť</button><div id="tip">Klik alebo medzerník: ďalej &nbsp;·&nbsp; ←: späť &nbsp;·&nbsp; Esc: menu</div></div>
+<div id="end"><p>Bobi je niekde v Hongkongu.<br>Volá sa Gradsey a určite už niekoho uhryzol.</p><button id="go">Ísť po Bobiho</button><button id="back">Späť do menu</button></div>
+<script type="module" src="src/story/main.js"></script></body></html>
