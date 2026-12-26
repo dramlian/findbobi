@@ -9,7 +9,7 @@ import { RW, SW, EX, QUAY, L0, L1, LX } from './city.js';
 const FADE = .2, NAP = 1.1; // seconds to black, and back
 
 export function createInteriors({ player, city, actors, audio }) {
-  const S = { room: null, door: null, fade: 0, visits: 0 }, hooks = []; let job = null, phase = 0, time = 0, F = FADE;
+  const S = { room: null, door: null, fade: 0, visits: 0, maySleep: null }, hooks = []; let job = null, phase = 0, time = 0, F = FADE;
   const emit = (type, person) => { for (const f of hooks) f({ type, door: S.door, room: S.room, person }); };
   S.on = f => { hooks.push(f); return () => hooks.splice(hooks.indexOf(f), 1); };
   Object.defineProperty(S, 'busy', { get: () => !!job });
@@ -47,7 +47,7 @@ export function createInteriors({ player, city, actors, audio }) {
   S.leave = (now = false) => { if (S.room) run(goOut, now); else if (now) { job = null; phase = S.fade = 0; } };
 
   S.go = (kind, now = false) => { if (S.room && S.door.type === 'hotel' && S.room.type !== kind) run(() => change(kind), now); };
-  S.sleep = (now = false) => { const b = S.room?.spots.find(s => s.id === 'bed'); if (b) run(() => { const [x, z] = b.wake; stand(x, z, Math.atan2(x - S.room.exit.x, z - S.room.exit.z), 0); emit('sleep'); }, now === true, NAP); };
+  S.sleep = (now = false) => { if (S.maySleep && !S.maySleep()) return; const b = S.room?.spots.find(s => s.id === 'bed'); if (b) run(() => { const [x, z] = b.wake; stand(x, z, Math.atan2(x - S.room.exit.x, z - S.room.exit.z), 0); emit('sleep'); }, now === true, NAP); };
 
   S.update = dt => {
     if (job || phase) { phase += dt; if (job && phase >= F) { const f = job; job = null; f(); phase = F; dt = 0; } S.fade = phase < F ? phase / F : Math.max(0, 1 - (phase - F) / (F * 1.4)); if (!job && S.fade === 0) phase = 0; }

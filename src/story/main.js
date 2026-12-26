@@ -2,10 +2,11 @@
 import { createInk } from './ink.js';
 import { paintPictures } from './pictures.js';
 import { newMesh } from './figures.js';
-import { PAGES, cover } from './script.js';
+import { PAGES as STORY, ENDING, cover } from './script.js';
 const $ = id => document.getElementById(id), store = { get: k => { try { return localStorage.getItem('bobi.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('bobi.' + k, v); } catch { } } };
 let ink; try { ink = createInk(paintPictures()); } catch (e) { $('menu').innerHTML = '<h2>Príbeh potrebuje WebGL 2. Zapni v prehliadači hardvérovú akceleráciu.</h2>'; throw e; }
 const INK = '#0d0a14', ASPECT = 1.6, NS = 'http://www.w3.org/2000/svg', still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ending = location.hash === '#koniec', PAGES = ending ? ENDING : STORY, won = () => { try { return JSON.parse(store.get('quest')).stage === 'end'; } catch { return false; } }; // the game opens index.html#koniec after the last night
 const flat = PAGES.map(p => p.flatMap(([h, slant, ...ps], r) => ps.map((d, i) => ({ d, r, i, ps, h, slant })))), steps = flat.flatMap((ps, p) => ps.flatMap(({ d }, n) => Array.from({ length: Math.max(1, d.say.length) }, (_, b) => ({ p, n, b }))));
 let mode = 'menu', at = 0, page = null, live = null, frozen = 0;
 
@@ -60,12 +61,13 @@ function showBubble(n, i) {
 
 // ---------- reading ----------
 function go(i) {
-  const s = steps[i], was = steps[at], fwd = page && i === at + 1 && page.p === s.p; at = i; store.set('at', i);
+  const s = steps[i], was = steps[at], fwd = page && i === at + 1 && page.p === s.p; at = i; if (!ending) store.set('at', i);
   if (fwd) { if (s.n !== was.n) showPanel(s.n); showBubble(s.n, s.b); return; }
   openPage(s.p); for (let n = 0; n <= s.n; n++) { showPanel(n); if (n < s.n) paintPanel(live, 6); const N = n < s.n ? live.d.say.length - 1 : s.b; for (let b = 0; b <= N; b++) showBubble(n, b); }
 }
 function next() { if (at + 1 < steps.length) go(at + 1); else finish(); }
-function finish() { store.set('done', 1); store.set('at', 0); mode = 'end'; closePage(); $('book').style.display = 'none'; $('end').style.display = 'flex'; }
+const home = () => { location.href = location.pathname; };
+function finish() { if (ending) { $('end').querySelector('p').innerHTML = 'Bobi je doma.<br>Ďakujem, že si preňho išla až do Hongkongu.'; $('go').textContent = 'Pozrieť koniec znova'; $('go').onclick = () => read(0); $('back').onclick = home; } else { store.set('done', 1); store.set('at', 0); } mode = 'end'; closePage(); $('book').style.display = 'none'; $('end').style.display = 'flex'; }
 function read(i) { mode = 'book'; freeCover(); $('menu').style.display = $('end').style.display = 'none'; $('book').style.display = 'block'; $('skip').style.display = store.get('done') ? 'block' : 'none'; go(i); }
 
 // ---------- menu ----------
@@ -74,7 +76,8 @@ function menu() {
   mode = 'menu'; closePage(); freeCover(); $('book').style.display = $('end').style.display = 'none'; $('menu').style.display = 'flex'; const done = !!store.get('done'), i = saved();
   $('read').textContent = done && !i ? 'Prečítať príbeh znova' : i ? 'Pokračovať v príbehu' : 'Príbeh'; $('play').disabled = !done; $('play').innerHTML = done ? store.get('quest') ? 'Pokračovať v hre' : 'Hrať' : 'Hrať<small>Najprv zisti, čo sa stalo Bobimu.</small>';
   $('again').style.display = done && store.get('quest') ? '' : 'none'; $('again').textContent = 'Začať hru odznova'; delete $('again').dataset.sure;
-  const d = cover(done); cov = { d, scene: build(d), t0: performance.now() };
+  document.querySelector('#menu h2').textContent = won() ? 'zase doma' : 'stratený v\u00a0Hongkongu'; $('last').style.display = won() ? '' : 'none';
+  const d = cover(done && !won()); cov = { d, scene: build(d), t0: performance.now() };
 }
 function saved() { const i = +store.get('at'); return Number.isInteger(i) && i > 0 && i < steps.length ? i : 0; }
 const play = () => { location.href = 'game.html'; };
@@ -84,8 +87,8 @@ addEventListener('pageshow', e => { if (e.persisted && mode === 'menu') menu(); 
 $('read').onclick = () => read(saved()); $('play').onclick = play; $('go').onclick = play; $('back').onclick = menu; $('skip').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); finish(); };
 $('book').addEventListener('click', next);
 addEventListener('keydown', e => {
-  if (mode === 'end' && e.code === 'Escape') return menu(); if (mode !== 'book' || e.repeat) return;
-  if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); next(); } else if (e.code === 'ArrowLeft' && at) go(at - 1); else if (e.code === 'Escape') menu();
+  if (mode === 'end' && e.code === 'Escape') return ending ? home() : menu(); if (mode !== 'book' || e.repeat) return;
+  if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); next(); } else if (e.code === 'ArrowLeft' && at) go(at - 1); else if (e.code === 'Escape') ending ? home() : menu();
   else if (e.code === 'KeyK' && e.shiftKey) finish(); // for testing: jump to the end without reading
 });
 let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (mode === 'book') go(at); }, 150); });
@@ -95,4 +98,5 @@ function frame(now) {
   if (mode === 'menu' && cov) { const cv = $('cover'), [w, h] = res(innerWidth, innerHeight); if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; } cv.getContext('2d').drawImage(ink.draw(cov.scene, cov.d.cam, w, h, Math.max(0, now - cov.t0) / 1000), 0, 0, cv.width, cv.height); }
 }
 window.story = { go, read, menu, finish, steps, hold: false, get at() { return at; }, get mode() { return mode; } };
-menu(); requestAnimationFrame(frame);
+$('last').onclick = () => { location.hash = 'koniec'; location.reload(); };
+if (ending) read(0); else menu(); requestAnimationFrame(frame);

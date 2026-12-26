@@ -48,6 +48,9 @@ function hair(m, h, style, col, jag) {
     }
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < rows; i++) { const e = base + j * (rows + 1) + i, f = e + rows + 1; m.ix.push(e, f, f + 1, e, f + 1, e + 1); }
+  // the shell ends in a ring as wide as the hair is thick: close it, or the scalp shows from above
+  const top = headAt(.118), c = m.n; m.vert([0, h + .118 + S.th * 1.05, top[1]], 0, 1, 0, (u0 + u1) / 2, v0, tex.layer, col.map(c => c * 1.12), 0);
+  for (let j = 0; j < n; j++) m.ix.push(base + j * (rows + 1) + rows, base + (j + 1) * (rows + 1) + rows, c);
 }
 
 // 0 man, shirt  1 woman, long hair, bag  2 woman, ponytail, skirt  3 man, white singlet  4 conical hat  5 umbrella. v = 0..3 changes face, hair, clothes and build.
@@ -64,6 +67,7 @@ const TONE = [1, .95, 1.05, .9];
 // The player: the girlfriend as she looks in the comic. Colours come from story/looks.js; top and trousers are tinted when drawn.
 const HERO = { face: 7, hair: 'wavy', top: 0, arm: SLEEVE, long: 1, leg: DENIM, bw: .95, her: HER };
 export const heroMesh = () => pedMesh(1, false, 0, HERO);
+export const monkMesh = () => pedMesh(0, false, 0, { face: 2, hair: 'thin', top: 0, arm: SLEEVE, long: 1, monk: true, belly: .02 });
 
 export function pedMesh(kind, sit = false, v = 0, o = LOOK[kind][v], wave = false) { // wave: standing with both arms up
   const m = new Mesh(), F = o.f || kind === 1 || kind === 2 || kind === 5, vest = kind === 3, skirt = kind === 2, tone = vest ? 1 : TONE[(v + kind) % 4], SK = o.her ? o.her.skin : (F ? [.95, .72, .55] : [.87, .63, .46]).map(c => c * tone);
@@ -107,7 +111,12 @@ export function pedMesh(kind, sit = false, v = 0, o = LOOK[kind][v], wave = fals
   loft(m, HEAD.slice(0, 7).map(([dy, z, a, b]) => [0, h + dy, z, a * k, b, 0, 1]), 12, C, SK.map(c => c * 1.1), { up: true, proj });
   { const n = [[0, h + .014, .092], [0, h - .031, .112], [-.0145, h - .037, .084], [.0145, h - .037, .084]], f = (a, b, c, nx, ny, nz) => { const i = m.n; for (const p of [a, b, c]) { const t = proj(p); m.vert(p, nx, ny, nz, t[0], t[1], C.layer, SK.map(c => c * 1.1), 0); } m.ix.push(i, i + 1, i + 2); }; f(n[0], n[2], n[1], -.45, .15, .88); f(n[0], n[1], n[3], .45, .15, .88); f(n[2], n[3], n[1], 0, -.8, .6); }
   if (!['long', 'bob', 'perm', 'wavy'].includes(o.hair)) for (const s of [-1, 1]) loft(m, [[s * .073 * k, h - .03, .006, .003, .006], [s * .081 * k, h - .008, .004, .007, .013], [s * .085 * k, h + .014, 0, .008, .016], [s * .078 * k, h + .03, .002, .003, .006]], 5, limbCell(SKIN), SK.map(c => c * .93));
-  hair(m, h, o.hair, HC, jag);
+  if (o.monk) { // shaved head, a long robe, a red shawl over one shoulder and prayer beads
+    loft(m, HEAD.slice(5).map(([dy, z, a, b]) => [0, h + dy, z, a * 1.01, b * 1.01, 0, 1]), 14, limbCell(SKIN), SK.map(c => c * 1.12), { up: true });
+    E(0, 0, 1); loft(m, [[0, .05, .01, .25, .22, 0, .8], [0, .4, .005, .215, .18, 0, .92], [0, .8, 0, .185, .15], [0, 1.02, 0, .172, .132]], 16, limbCell(SLEEVE), WHITE, { up: true }); E();
+    loft(m, [[-.17, .98, .02, .06, .15, 0, .8], [-.07, 1.13, .02, .11, .155], [.05, 1.28, .02, .13, .15], [.15, 1.41, .01, .07, .11]], 12, limbCell(SLEEVE), [.62, .14, .1]);
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; m.ball(Math.sin(a) * .1, 1.29 + Math.cos(a) * .15, .165 - Math.cos(a) * .045, .016, .016, .016, [.36, .17, .08], 6, 5); }
+  } else hair(m, h, o.hair, HC, jag);
   if (kind === 2) { const t = limbCell(HAIR); loft(m, [[0, h - .27, -.135, .006, .006], [0, h - .15, -.165, .036, .03], [0, h - .02, -.16, .044, .036], [0, h + .045, -.125, .026, .026], [0, h + .05, -.09, .03, .03]], 7, t, HC); m.box(-.024, h + .032, -.142, .024, h + .062, -.112, [[.3, .4, .75], [.75, .2, .25], [.9, .85, .7], [.2, .5, .4]][v]); }
 
   if (o.her) { // scarf: a loose ring and one end hanging in front

@@ -2,7 +2,7 @@
 import { rng } from './gl.js';
 const W = 256, Q = 2, RES = W * Q, R = rng(1980), layers = [], CJK = '"Microsoft JhengHei","PingFang HK","Noto Sans TC",sans-serif';
 import { HOTELS } from './hotels.js';
-export const T = {}, hotelSigns = [], signsV = [], signsH = [], signsP = [], plates = [], shopSigns = { grocery: [], pharmacy: [], cafe: [] }, taxiSign = {}, tramSign = {};
+export const T = {}, hotelSigns = [], signsV = [], signsH = [], signsP = [], plates = [], shopSigns = { grocery: [], pharmacy: [], cafe: [] }, taxiSign = {}, tramSign = {}, templeSign = {};
 const pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a);
 
 export const STREETS = [['Lantern Street', '燈籠街'], ['Jade Street', '翠玉街'], ['Temple Gate Road', '廟門道'], ['Fortune Street', '福運街'], ['Old Dock Road', '舊塢道'], ['Harbour Parade', '海傍道'],
@@ -402,6 +402,8 @@ export function uploadTextures(gl) {
   // the taxi office; painted last so that nothing above it changes
   taxiSign.layer = layer(null, c => { rect(c, '#b3121a', 0, 0, W, 64); for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) rect(c, '#f2c21c', i * 8, j ? 56 : 0, 8, 8); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff6c8'; c.font = `900 31px ${CJK}`; c.fillText('金龍的士', 74, 33); c.font = '900 25px "Trebuchet MS",sans-serif'; c.fillText('TAXI', 190, 24); c.font = '700 11px "Trebuchet MS",sans-serif'; c.fillText('GOLDEN DRAGON', 190, 45, 104);
     rect(c, '#0f4a33', 0, 64, W, 64); c.strokeStyle = '#e8cf86'; c.lineWidth = 3; c.strokeRect(4, 68, W - 8, 56); c.fillStyle = '#f6e6b0'; c.font = `900 29px ${CJK}`; c.fillText('山頂纜車', 128, 88); c.font = '900 19px "Trebuchet MS",sans-serif'; c.fillText('PEAK TRAM', 128, 112); }); taxiSign.uv = [0, 0, 1, .25]; tramSign.layer = taxiSign.layer; tramSign.uv = [0, .25, 1, .5]; tramSign.col = [1, .8, .4];
+  templeSign.layer = layer(null, c => { rect(c, '#7a1210', 0, 0, W, 64); c.strokeStyle = '#f0c550'; c.lineWidth = 5; c.strokeRect(4, 4, W - 8, 56); c.fillStyle = '#ffd96a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 42px "DFKai-SB","BiauKai",${CJK}`; [...'靜月寺'].forEach((q, i) => c.fillText(q, 56 + i * 72, 34)); }); templeSign.uv = [0, 0, 1, .25];
+  layer('tileGold', c => { rect(c, '#d9861f', 0, 0, W, W); for (let i = 0; i < 16; i++) { const x = i * 16; fade(c, x, 0, 6, W, '#8a4a10', '#c0741c', true); fade(c, x + 6, 0, 5, W, '#eda235', '#ffd070', true); fade(c, x + 11, 0, 5, W, '#e0942c', '#a85c14', true); for (let j = 0; j < 8; j++) { rect(c, 'rgba(70,30,0,.4)', x, j * 32, 16, 2.2); rect(c, 'rgba(255,240,190,.3)', x + 6, j * 32 + 3, 5, 1.4); } } }, [.05, .08, .1]);
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, RES, RES, layers.length);
   layers.forEach((d, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, RES, RES, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer)));

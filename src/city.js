@@ -1,14 +1,16 @@
 // Builds the static city: one big prelit mesh plus collision boxes, lamps and map data.
 // Axes: +x east, +z south, +y up. Roads run on x = i*PX and z = j*PZ.
 import { Mesh, rng, S } from './gl.js';
-import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS, taxiSign, tramSign } from './textures.js';
+import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS, taxiSign, tramSign, templeSign } from './textures.js';
 import { HOTELS, tier } from './hotels.js';
+import { buildTemple } from './temple.js';
 export const PX = 64, PZ = 52, NI = 6, NJ = 5, RW = 5, SW = 4, CURB = .15; // RW = half carriageway
 export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY + 40];
 // The stepped market (LX = its centre line) climbs north from the city to a lookout terrace.
 export const TAXI = { x: 181, z: 276.6 }; // in front of the taxi office counter
-export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167;
-export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } return CURB + TOP; }
+export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167, L4 = L3 - 57, L5 = L4 - 62, UP = 39; // the temple terrace lies between L4 and L5, UP above the lookout
+export const MONK = { x: LX, z: L4 - 38 }; // in front of the main hall
+export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } const e = L3 - z; if (e <= 0) return CURB + TOP; if (e >= 57) return CURB + TOP + UP; const k = Math.floor(e / 19), f = e - 19 * k; return CURB + TOP + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); }
 // The tram climbs behind the market houses: x offset from LX at the bottom, where the cars stop at both ends
 export const TRAM = { dx: 27.5, z0: -17.5, z1: -338 };
 const tramRise = d => d < 20 ? 0 : d < 112 ? (d - 20) * 24 / 92 : d < 321 ? 24 + (d - 112) * 143 / 209 : TOP;
@@ -19,7 +21,7 @@ export function tramTrack(z, side = 0) {
 }
 // Number of the map chunk at x, z: one per block in and around the city, larger ones for the backdrop
 export const CHUNK = 64, FAR_CHUNK = 512;
-export const chunkAt = (x, z) => { const s = x > -CHUNK && x < EX + CHUNK && z > L3 - CHUNK && z < PIER[2] ? CHUNK : FAR_CHUNK; return (s === CHUNK ? 0 : 2 ** 26) + (Math.floor(x / s) + 4096) * 8192 + Math.floor(z / s) + 4096; };
+export const chunkAt = (x, z) => { const s = x > -CHUNK && x < EX + CHUNK && z > L5 - CHUNK && z < PIER[2] ? CHUNK : FAR_CHUNK; return (s === CHUNK ? 0 : 2 ** 26) + (Math.floor(x / s) + 4096) * 8192 + Math.floor(z / s) + 4096; };
 export const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const CITY_SEED = 852;
 // Every part of the city draws from its own stream, seeded by the city seed and a stable name, so changing one block leaves the others alone.
@@ -30,7 +32,7 @@ const pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a), chanc
 // English and Chinese name of the place at x, z
 export function placeName(x, z) {
   const i = Math.max(0, Math.min(NI, Math.round(x / PX))), j = Math.max(0, Math.min(NJ, Math.round(z / PZ))), dx = Math.abs(x - i * PX), dz = Math.abs(z - j * PZ), bi = Math.floor(x / PX), bj = Math.floor(z / PZ);
-  if (z < L2) return ['Banyan Lookout', '榕樹瞭望台']; if (z < L1) return ['Hill Path', '山徑']; if (z < L0) return ['Step Market', '石級街市']; if (z > QUAY - .5) return ['Ferry Pier', '渡輪碼頭']; if (z > EZ + 9) return ['The Promenade', '海濱長廊'];
+  if (z < L4) return ['Quiet Moon Temple', '靜月寺']; if (z < L3) return ["Pilgrims' Steps", '朝聖徑']; if (z < L2) return ['Banyan Lookout', '榕樹瞭望台']; if (z < L1) return ['Hill Path', '山徑']; if (z < L0) return ['Step Market', '石級街市']; if (z > QUAY - .5) return ['Ferry Pier', '渡輪碼頭']; if (z > EZ + 9) return ['The Promenade', '海濱長廊'];
   if (Math.min(dx, dz) > 9.2) return bi === 2 && bj === 2 ? ['Temple Garden', '廟街花園'] : bi === 1 && bj === 3 ? ['Night Market', '夜市'] : bi === 4 && bj === 1 ? ['Kite Court Estate', '紙鳶邨'] : ['Back Alley', '後巷'];
   return dz <= dx ? STREETS[j] : STREETS[6 + i];
 }
@@ -375,7 +377,7 @@ export function buildCity() {
   ground(LX - 15, L3, LX + 15, L2, CURB, T.pave, 4, [.95, .88, .78]); wall({ a: [LX - 15, L2], b: [LX + 15, L2], n: [0, 1] }, -14, CURB, T.concrete, [.7, .68, .62]); for (const s of [-1, 1]) wall(s < 0 ? { a: [LX - 15, L3], b: [LX - 15, L2], n: [-1, 0] } : { a: [LX + 15, L2], b: [LX + 15, L3], n: [1, 0] }, -14, CURB, T.concrete, [.7, .68, .62]);
   rail(LX - 15, L2 - .15, LX - 2.6, L2 - .15); rail(LX + 2.6, L2 - .15, LX + 15, L2 - .15); rail(LX - 14.9, L3, LX - 14.9, L2); rail(LX + 14.9, L3, LX + 14.9, TRAM.z1 - 2.2); rail(LX + 14.9, TRAM.z1 + 2.2, LX + 14.9, L2);
   { const x = LX - 8, z = L3 + 6, red = [.62, .13, .09]; for (const a of [-2.6, 2.6]) for (const b of [-2, 2]) { m.tube([x + a, 0, z + b], [x + a, 3.2, z + b], .16, .16, 8, red); solid(x + a - .16, z + b - .16, x + a + .16, z + b + .16, 0, 3.2); } m.hexa(3.1, [x - 3.8, x + 3.8, z - 3.2, z + 3.2], 4.9, [x - 1.2, x + 1.2, z - .2, z + .2], W3, T.tile); m.box(x - 1.4, 4.8, z - .3, x + 1.4, 5.15, z + .3, [.8, .62, .2]); m.box(x - 2.8, 2.9, z - 2.2, x + 2.8, 3.1, z + 2.2, [.75, .55, .2]); bench(x, z); m.ball(x, 2.6, z, .25, .3, .25, [1, .3, .12], 8, 6, 1); light(x, 2.4, z, [1, .5, .22], 10, 1, 1.8); }
-  for (const a of [-11, -5.5, 5.5, 11]) bench(LX + a, L2 - 3.4); lamp(LX + 12, L3 + 9, -1, 0); for (const a of [-13, -2, 4, 9, 13]) tree(LX + a, L3 + 1.2, 1.15);
+  for (const a of [-11, -5.5, 5.5, 11]) bench(LX + a, L2 - 3.4); lamp(LX + 12, L3 + 9, -1, 0); for (const a of [-13, -5.4, 5, 9, 13]) tree(LX + a, L3 + 1.2, 1.15);
   for (const [a, k] of [[-10.6, 1], [-9.7, 2], [-6.2, 0], [4.4, 1], [5.3, 1], [6.4, 2], [10.5, 0], [11.4, 2]]) idle.push({ x: LX + a, z: L2 - .85, a: ri(-.25, .25), k }); stall(LX + 11, L3 + 5, 2.6, 1.4, [.75, .2, .16], [0, -1.4]);
   m.oy = 0;
 
@@ -393,6 +395,8 @@ export function buildCity() {
       m.ix.tier = 2; for (let k = 0; k < 3; k++) { const f = k / 3, g = f + .09, P = f => [A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f + .05, p + (q - p) * f], a = P(f), b = P(g); m.quad([a[0] - 1.1, a[1], a[2]], [a[0] + 1.1, a[1], a[2]], [b[0] + 1.1, b[1], b[2]], [b[0] - 1.1, b[1], b[2]], T.wood, [.4, .3, .22]); } m.ix.tier = 0; } }
     for (const z of [-50, -90, -130, -215, -255, -295]) { const p = tramTrack(z); m.oy = p.y - CURB; lamp(p.x + 2.3, z, -1, 0); m.oy = 0; } }
 
+  seed('temple'); buildTemple({ m, T, CURB, sbox, solid, ground, light, halos, lamp, bench, tree, idle, music, steps, panel, templeSign, ri, chance });
+
   seed('backdrop');
   // ---------- backdrop: hills, outer districts, the island across the water ----------
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return s - Math.floor(s); };
@@ -400,10 +404,11 @@ export function buildCity() {
   function hills(x0, x1, z0, z1, nx, nz, H) { const P = (i, j) => { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; return [x, H(x, z, j / nz), z]; }; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), k = .7 + hash(i, j) * .3; m.quad(d, c, b, a, 0, a[1] > 130 && hash(j, i) < .15 ? [.36 * k, .38 * k, .3 * k] : [.28 * k, .38 * k, .22 * k]); } }
   const hillY = (x, z) => { // the ridge, reshaped near the path so the lookout sees over the city
     const big = Math.sin(Math.min(1, Math.max(0, -60 - z) / 790 * 1.6) * Math.PI / 2) * (120 + 170 * vn(x * .005, 3) + 60 * vn(x * .016, z * .012)) - 5, dx = Math.abs(x - LX);
-    let p = pathY(z) - (dx < 9 ? 2.6 : 1.6) + (dx > 12 ? (vn(x * .07, z * .07) - .7) * 4 : 0); if (z < L3 - 2) p += (L3 - 2 - z) * .75; if (z < L0 && z > L3) { const q = tramTrack(z); if (Math.abs(x - q.x) < 6.2) p = Math.min(p, q.y - 1); } const t = Math.min(1, Math.max(0, (dx - 55) / 200)), s = t * t * (3 - 2 * t); return p * (1 - s) + big * s; };
-  { const xs = [], zs = []; for (let x = -1100; x <= 1500; x += x >= 60 && x < 324 ? 6 : 58) xs.push(x); for (let z = -24; z >= -860; z -= z > -380 ? 5 : 56) zs.push(z);
+    let p = pathY(z) - (dx < 9 ? 2.6 : 1.6) + (dx > 12 ? (vn(x * .07, z * .07) - .7) * 4 : 0); if (z < L5 - 2) p += (L5 - 2 - z) * .75; if (z < L0 && z > L3) { const q = tramTrack(z); if (Math.abs(x - q.x) < 6.2) p = Math.min(p, q.y - 1); } const t = Math.min(1, Math.max(0, (dx - 55) / 200)), s = t * t * (3 - 2 * t); return p * (1 - s) + big * s; };
+  { const xs = [], zs = []; for (let x = -1100; x <= 1500; x += x >= 60 && x < 324 ? 6 : 58) xs.push(x); for (let z = -24; z >= -860; z -= z > -520 ? 5 : 56) zs.push(z);
     const P = (x, z) => [x, hillY(x, z), z]; for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const a = xs[i], b = xs[i + 1], c = zs[j + 1], d = zs[j], k = .55 + hash(i, j) * .3; m.quad(P(a, d), P(b, d), P(b, c), P(a, c), T.leaf, [.66 * k, .66 * k, .55 * k], [a / 5, c / 5, b / 5, d / 5]); } }
   for (let i = 0; i < 760; i++) { const z = ri(-128, -331), dx = ri(5.5, 80) * (chance(.5) ? 1 : -1), x = LX + dx, s = ri(1.6, 3.1), y = hillY(x, z), k = ri(.55, .95); if (z < -290 && Math.abs(dx) < 34 && y + s * 2 > 158 || Math.abs(x - tramTrack(z).x) < 3.6 + s * 1.25) continue; m.blob(x, y + s * .7, z, s * 1.25, s, s * 1.25, [.75 * k, .85 * k, .6 * k], T.leaf, 8, 5); }
+  { const keep = R; R = rng(hashId('temple woods')); for (let i = 0; i < 420; i++) { const z = ri(L3 - 3, L5 - 34), dx = ri(5.4, 74) * (chance(.5) ? 1 : -1), s = ri(1.6, 3.2), k = ri(.55, .95); if (z < L4 + 4 && z > L5 - 4 && Math.abs(dx) < 27 + s * 1.3) continue; m.blob(LX + dx, hillY(LX + dx, z) + s * .7, z, s * 1.25, s, s * 1.25, [.75 * k, .85 * k, .6 * k], T.leaf, 8, 5); } R = keep; }
   hills(-1500, 2000, 930, 1700, 52, 14, (x, z, t) => Math.sin(Math.min(1, t * 1.7) * Math.PI / 2) * (130 + 260 * vn(x * .0036 + 9, 7) * (1 - Math.min(.7, Math.abs(x - 250) / 2200)) + 60 * vn(x * .015, z * .012)) - 3);
   const far = (x, z, w, d, h, L, c, uv = 14) => { for (const k of ['N', 'S', 'E', 'W']) wall(side([x, z, x + w, z + d], k), 0, h, L, c, uv, uv, 0, false); m.quad([x, h, z + d], [x + w, h, z + d], [x + w, h, z], [x, h, z], T.concrete, c); };
   m.quad([-1500, 1, 1400], [2000, 1, 1400], [2000, 1, 870], [-1500, 1, 870], 0, [.35, .36, .33]); m.quad([-1500, -4, 870], [-1500, 1, 870], [2000, 1, 870], [2000, -4, 870], 0, [.4, .4, .38]);

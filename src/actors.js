@@ -1,7 +1,8 @@
 // Vehicles, pedestrians, boats and the airliner.
 import { Mesh, rng, modelMat } from './gl.js';
 import { SPEC, carMesh, busMesh, truckMesh, cockpitMesh, steeringMesh, needleMesh } from './vehicles.js';
-import { pedMesh, heroMesh, VARIANTS } from './people.js';
+import { pedMesh, heroMesh, monkMesh, VARIANTS } from './people.js';
+import { animals } from './bobi.js';
 import { PX, PZ, NI, NJ, RW, EX, DIR, CURB, QUAY, PIER, EZ, TAXI } from './city.js';
 const R = rng(77), pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a);
 const RV = rng(4242); // looks only: must not disturb R, which lays out the traffic
@@ -36,7 +37,7 @@ const segLen = d => (d % 2 ? PZ : PX) - 2 * GAP;
 export function createActors(gl, city) {
   const up = m => m.upload(gl), looks = (k, sit) => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, sit, v)));
   const M = { taxi: up(carMesh(SPEC.sedan, { roof: [.74, .75, .77], taxi: true })), sedan: up(carMesh(SPEC.sedan)), lux: up(carMesh(SPEC.lux)), hatch: up(carMesh(SPEC.hatch)), coupe: up(carMesh(SPEC.coupe)), van: up(carMesh(SPEC.van)), mini: up(carMesh(SPEC.mini, { paint: [.88, .82, .62], band: [.72, .08, .07] })), bus: up(busMesh()), truck: up(truckMesh(ri)),
-    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), wave: [0, 1, 2, 3].map(k => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, false, v, undefined, true)))), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
+    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), monk: up(monkMesh()), ...Object.fromEntries(Object.entries(animals()).map(([k, m]) => [k, up(m)])), wave: [0, 1, 2, 3].map(k => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, false, v, undefined, true)))), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
   const KIND = { taxi: [2.3, .88, 9.5], sedan: [2.3, .88, 9], lux: [2.6, .93, 9], hatch: [1.95, .82, 9], coupe: [2.3, .89, 11], van: [2.35, .89, 8.5], mini: [2.9, 1.01, 10.5], bus: [4.9, 1.24, 7.5], truck: [3.1, 1.06, 7.5] };
   const PAINT = [[.78, .72, .58], [.8, .79, .74], [.22, .33, .5], [.38, .09, .09], [.62, .46, .16], [.16, .27, .2], [.6, .61, .62], [.4, .27, .17], [.5, .62, .66], [.09, .09, .1], [.62, .13, .08]];
   const make = (k, o) => { const [hl, hw, v] = KIND[k]; return { k, mesh: M[k], hl, hw, vmax: v * ri(.88, 1.1), v: 0, turn: null, tint: k === 'taxi' ? [.66, .05, .04] : pick(PAINT), x: 0, y: 0, z: 0, a: 0, stuck: 0, ghost: 0, off: 0, spin: 0, steer: 0, brake: 0, roll: 0, mode: 'ai', ...o }; };
@@ -158,7 +159,7 @@ export function createActors(gl, city) {
       } else D(c.mesh, base, opt);
       blob.push([c.x, g + .035, c.z, c.a, c.hw * 1.45, c.hl * 1.2]); if (c.mode === 'ai') { const q = c.hl + 3.6; beams.push([c.x + Math.sin(c.a) * q, g + .05, c.z + Math.cos(c.a) * q, c.a, 1.7, 4.2]); }
     }
-    for (const p of peds) { const y = city.groundY(p.x, p.z); if (!vis(p.x, y + 1, p.z, 2, 120)) continue; if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ const up = p.hail && !p.moving && !(p.talk > 0); D((p.sit ? M.sit : up ? M.wave : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: up ? Math.sin(time * 7 + p.ph) : p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
+    for (const p of peds) { const y = city.groundY(p.x, p.z); if (!vis(p.x, y + 1, p.z, 2, 120)) continue; if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ const up = p.hail && !p.moving && !(p.talk > 0); D(p.mesh ? M[p.mesh] : (p.sit ? M.sit : up ? M.wave : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.up || 0) + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size, p.roll || 0), { t1: p.t1, t2: p.t2, swing: up ? Math.sin(time * 7 + p.ph) : p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
     if (plane.on) D(M.plane, modelMat(plane.x, plane.y, plane.z, plane.a, 1, plane.roll), { light: [.35, .3, .3] });
     for (const b of boats) D(b.mesh, modelMat(b.x, b.y + Math.sin(time * .8 + b.x * .1) * .12, b.z, b.a, b.s || 1, Math.sin(time * .7 + b.z) * .02), { light: [.15, .13, .12] });
   }

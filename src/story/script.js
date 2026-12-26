@@ -152,6 +152,41 @@ const JUMP = [
     say: [['~v', '...Dáte si čaj?', 26, 13, 38]]
   }, { w: .26, black: true, fx: { eyes: 1, sfx: [['KVAK!', .5, .7, .24, -.1, '#ffd23f']] }, say: [] }]
 ];
+// ---------- the ending, opened by the game after the night in the hotel ----------
+const day = s => ({ ...s, stars: false, sky: [[.98, .74, .5], [.5, .7, .92]], keyC: [.95, .85, .68], amb: [.62, .62, .66], fog: .004 });
+const onShoulder = (m, h, a, side, p) => { const [x, y, z] = h.head; return cat(m, BOBI, { x: x + Math.cos(a) * .155 * side, y: y - .25, z: z - Math.sin(a) * .155 * side, a, style: 'perch', size: .6, ...p }); }; // side: 1 her left, -1 her right
+const MORNING = [
+  [.5, 2, {
+    w: .36, black: true, fx: { sfx: [['vrrrr', .34, .36, .13, -.1, '#8fd3ff'], ['vrrrr', .64, .62, .1, .08, '#8fd3ff']] }, say: [['cap', 'Hotel v Hongkongu. Tma. A na vankúši niekto pradie.', 50, 12, 76]]
+  }, {
+    w: .64, cam: { p: [-10, 3.2, 47], at: [-.5, 10.6, -4], fov: .72, move: [0, .5, -3] }, build: m => day(estate(m)),
+    say: [['cap', 'Ráno. Žiadny neón. Žiadne taxíky. Košice.', 32, 9, 58]]
+  }],
+  [.5, -2, {
+    w: .5, cam: { p: [.1, 1.72, 2.2], at: [0, 1.55, 0], fov: .56 }, build(m) { const s = livingRoom(m), h = person(m, HER, { x: 0, z: .1, a: .15, head: [0, -.04, 0], L: [.2, 1.12, .3], R: [-.2, 1.12, .3], face: { mouth: 'o', brow: 1, up: .8, eyes: 'wide', look: [0, .9] } }), b = onShoulder(m, h, .15, 1, { face: { eyes: 'half' } }); return all(s, { h, b }); },
+    say: [['h', 'Bobi? Si to ty?', 22, 15, 34], ['b', 'Mňau.', 79, 13, 24]]
+  }, {
+    w: .5, cam: { p: [0, 1.62, 2.7], at: [.02, 1.46, 0], fov: .58 }, build(m) { const s = livingRoom(m), h = person(m, HER, { x: -.36, z: .1, a: .5, head: [.3, 0, 0], L: [.3, 1.15, .3], R: [-.2, 1.1, .25], face: { mouth: 'smile', brow: .9, up: .4, look: [.7, 0] } }), b = onShoulder(m, h, .5, -1, { face: { eyes: 'half' } }), y = person(m, YOU, { x: .44, z: 0, a: -.5, head: [-.25, 0, .05], L: [.34, 1.35, .3], R: [-.3, 1.3, .32], face: { mouth: 'smile', brow: 1.1, up: .8, eyes: 'wide', look: [-.6, .3] } }); return all(s, { h, b, y }); },
+    say: [['y', 'Ty si ho naozaj priniesla!', 77, 13, 42], ['h', 'Najprv ma viedol on.', 24, 88, 40]]
+  }]
+];
+const HAPPY = [
+  [.48, 2, {
+    w: .56, cam: { p: [.12, 1.6, 3.1], at: [.05, 1.42, 0], fov: .6 }, build(m) { const s = forest(m), v = sci(m, { bare: 1, L: [.06, 1.2, .36], R: [.0, 1.12, .34], head: [.15, .05, 0], face: { mouth: 'smile', brow: 1.1, up: .6, eyes: 'wide' } }), h = her(m, { head: [.25, 0, 0], L: [.12, 1.2, .3], R: [-.12, 1.2, .3], face: { mouth: 'smile', brow: .7, up: .3 } }), b = onShoulder(m, h, -E, 1, { x: h.head[0] + .15, a: -E + .5, face: { eyes: 'half' } }); return all(s, { v, h, b }); },
+    say: [['v', 'Nesvrbí to! Po piatich rokoch to nesvrbí!', 32, 13, 48], ['h', 'Tak už žiadne kliatby.', 76, 88, 40]]
+  }, {
+    w: .44, cam: { p: [.03, 1.6, 1.15], at: [0, 1.54, 0], fov: .58 }, build(m) { const s = forest(m, { pot: false }), v = person(m, VEDEC, { x: 0, z: 0, a: .1, head: [0, .03, .06], face: { mouth: 'wobble', brow: 1.1, up: .6, look: [.3, .2] } }); return all({ ...s, lights: [{ p: [.7, 1.2, 1], r: 2.6, c: [.2, .34, .2] }] }, { v }); },
+    say: [['~v', 'Môžem si ho... pohladkať?', 30, 11, 52], ['off', 'CHRUM!', 80, 88, 30, 104, 70]]
+  }],
+  [.52, -2, {
+    w: .62, cam: { p: [-.1, 1.62, 2.0], at: [.0, 1.27, -.1], fov: .62, move: [0, 0, .18] }, build(m) { const s = nook(m), b = bobi(m, { head: [.55, 0, .06], face: { eyes: 'shut' } }); return all(s, { b }); },
+    say: [['cap', 'Toto je Bobi. Je doma.', 24, 10, 42], ['cap', 'A nikdy nič zlé neurobil.', 72, 91, 46]]
+  }, {
+    w: .38, cam: { p: [0, 1.6, 2.35], at: [0, 1.5, 0], fov: .56 }, build(m) { const s = livingRoom(m), h = person(m, HER, { x: -.25, z: .1, a: .3, head: [.1, 0, -.12], L: [.12, 1.1, .28], R: [-.15, 1.05, .25], face: { mouth: 'smile', brow: .8, eyes: 'half' } }), y = person(m, YOU, { x: .27, z: 0, a: -.25, head: [-.1, 0, .1], L: [.2, 1.05, .25], R: [-.15, 1.1, .3], face: { mouth: 'smile', brow: .7, up: .2 } }); return all(s, { h, y }); },
+    say: [['cap', 'Koniec.', 50, 91, 40]]
+  }]
+];
+export const ENDING = [MORNING, HAPPY];
 export const PAGES = [HOMEPAGE, LETTER, CONFESSION, ELSEWHERE, DOUBT, DEAL, JUMP];
 // behind the start menu: Bobi in his corner, and once the story has been read only the letter is left
 export const cover = done => ({ cam: { p: [-.3, 1.66, 2.25], at: [-.17, 1.26, -.1], fov: .66, move: [0, 0, 0] }, build(m) { const s = nook(m, { letter: done, dim: done }); if (!done) bobi(m, { head: [.5, 0, .06], face: { eyes: 'half' } }); return s; } });
