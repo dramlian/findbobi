@@ -7,6 +7,7 @@ import { createDriving, circles, NAMES } from './drive.js';
 import { createInteriors } from './interiors.js';
 import { SHOPS } from './rooms.js';
 import { createBody } from './body.js';
+import { createTutorial } from './tutorial.js';
 const $ = id => document.getElementById(id), { clamp, smooth, mix3 } = G;
 const canvas = $('c'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) { $('go').textContent = 'Hra potrebuje WebGL 2. Zapni v prehliadači hardvérovú akceleráciu.'; throw new Error('no webgl2'); }
@@ -22,10 +23,10 @@ const CORN = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], quad = vbuf
 const post = G.createPost(gl), halo = vbuf(city.halos.flatMap(h => CORN.flatMap(c => [h.x, h.y, h.z, ...c, ...h.c, h.s])), [3, 2, 4]), haloN = city.halos.length * 6;
 
 // ---------- player and input ----------
-const player = { x: LX + .6, y: .15, z: -6.5, vy: 0, yaw: 0, pitch: .16, ground: true, bob: 0 };
+const player = { x: LX + .6, y: .15, z: -6.5, vy: 0, yaw: 0, pitch: -.1, ground: true, bob: 0 };
 const keys = {}; let playing = false, hour = 16.3, last = performance.now(), subT = 0, showBig = false, drag = null, zoom = 0, fov = 1.18, stepAcc = 0, elapsed = 0;
 const menu = $('menu'), sub = $('sub'), say = (s, t = 4) => { sub.textContent = s; subT = t; };
-const ride = createDriving({ player, city, actors, audio, say }), shops = createInteriors({ player, city, actors, audio }), body = createBody({ player, city, actors, shops });
+const ride = createDriving({ player, city, actors, audio, say }), shops = createInteriors({ player, city, actors, audio }), body = createBody({ player, city, actors, shops }), tutorial = createTutorial($('teach'));
 let roomGL = null; // GPU copies of the one room being visited
 shops.on(e => { if (e.type === 'sleep') { hour = 7; say('早晨！\nGood morning.'); } if (e.type !== 'enter' && e.type !== 'exit') return; if (roomGL) for (const k of ['mesh', 'fan']) G.freeMesh(gl, roomGL[k]); roomGL = null; if (e.type === 'enter') { roomGL = { mesh: e.room.mesh.upload(gl), fan: e.room.fan.upload(gl) }; e.room.mesh = e.room.fan = null; } hudT = 0; queueMicrotask(body.reset); });
 // What F would do right now: use something indoors (door, lift, bed), enter a door or take a vehicle, whichever is nearer and more in front.
@@ -41,7 +42,7 @@ function pause() { playing = false; menu.style.display = 'flex'; $('go').textCon
 menu.addEventListener('click', start); $('home').addEventListener('click', e => e.stopPropagation());
 for (const e of ['mousedown', 'keydown']) addEventListener(e, () => { if (playing) audio.init(); }, { once: true }); // browsers allow sound only after a click or key
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing) pause(); });
-const look = (dx, dy) => { ride.look(); player.yaw -= dx * .002 * fov; player.pitch = clamp(player.pitch - dy * .002 * fov, -1.5, 1.5); };
+const look = (dx, dy) => { ride.look(); tutorial.did('look', Math.abs(dx) + Math.abs(dy)); player.yaw -= dx * .002 * fov; player.pitch = clamp(player.pitch - dy * .002 * fov, -1.5, 1.5); };
 addEventListener('mousemove', e => { if (!playing) return; if (document.pointerLockElement) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200)); else if (drag) { look((e.clientX - drag[0]) * 1.6, (e.clientY - drag[1]) * 1.6); drag = [e.clientX, e.clientY]; } });
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => { if (!playing) return; if (e.button === 2) { zoom = 1; return; } drag = [e.clientX, e.clientY]; if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => { }); });
@@ -50,13 +51,13 @@ addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('keydown', e => {
   if (!playing) { if (e.code === 'Enter') start(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  keys[e.code] = true; if (e.repeat) return;
+  keys[e.code] = true; if (e.repeat) return; if (e.code === 'Enter') tutorial.skip();
   if (e.code === 'Escape' && !document.pointerLockElement) pause();
-  const go = { Digit1: [LX + .6, -6.5, 0, .16], Digit2: [66, 182, -Math.PI / 2, .08], Digit3: [LX - 4, L2 - .8, Math.PI + .06, -.17], Digit4: [165, QUAY - 3, 3, .05] }[e.code]; if (go) { ride.exit(true); shops.leave(true); [player.x, player.z, player.yaw, player.pitch] = go; player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; body.reset(); }
+  const go = { Digit1: [LX + .6, -6.5, 0, .16], Digit2: [66, 182, -Math.PI / 2, .08], Digit3: [LX - 4, L2 - .8, Math.PI + .06, -.17], Digit4: [165, QUAY - 3, 3, .05] }[e.code]; if (go) { ride.exit(true); shops.leave(true); [player.x, player.z, player.yaw, player.pitch] = go; player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; if (body.third) player.pitch = Math.min(player.pitch, -.1); body.reset(); }
   if (e.code === 'KeyT') hour = (hour + 1) % 24; if (e.code === 'KeyM') { showBig = !showBig; $('big').style.display = showBig ? 'block' : 'none'; }
   if (e.code === 'KeyN') say(audio.toggle() ? 'Sound on' : 'Sound off', 1.5);
   if (e.code === 'KeyF') { if (ride.car) { if (ride.exit()) body.reset(); } else if (!shops.busy) { const t = target(); if (t) { sub.textContent = ''; t.use ? t.use() : t.door ? shops.enter(t.door) : (ride.chase = body.third, ride.enter(t.car)); } } }
-  if (e.code === 'KeyC' && !ride.car) { body.third = !body.third; body.d = .9; if (body.third) player.pitch = Math.min(player.pitch, -.1); }
+  if (e.code === 'KeyC' && !ride.car) { tutorial.did('view'); body.third = !body.third; body.d = .9; if (body.third) player.pitch = Math.min(player.pitch, -.1); }
   if (e.code === 'KeyC' && ride.car) { body.third = ride.chase = !ride.chase; player.yaw = ride.car.a + Math.PI; player.pitch = ride.chase ? -.12 : -.04; } if (e.code === 'KeyH' && ride.car) audio.horn();
   if (e.code === 'KeyE' && !ride.car) { const p = facing(); if (p) { let l; if (shops.room) l = shops.talk(p); else { p.talk = 4; l = LINES[p.line++ % LINES.length]; } say(`「${l[0]}」\n${l[1]}`); } }
 });
@@ -68,7 +69,7 @@ function move(dt) {
   const oz = player.z; player.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 1.9 * dt;
   const n = Math.hypot(f, s) || 1, v = (run ? 9 : 4) * dt / n, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), r = .36;
   player.x += (-sy * f + cy * s) * v; player.z += (-cy * f - sy * s) * v;
-  if (keys.Space && player.ground) { player.vy = 5.4; player.ground = false; }
+  if (keys.Space && player.ground) { player.vy = 5.4; player.ground = false; tutorial.did('jump'); }
   const near = inside ? inside.solids : city.near(player.x, player.z);
   const push = (x0, z0, x1, z1) => { const cx = clamp(player.x, x0, x1), cz = clamp(player.z, z0, z1), dx = player.x - cx, dz = player.z - cz, d = Math.hypot(dx, dz); if (d >= r) return; if (d > 1e-5) { player.x = cx + dx / d * r; player.z = cz + dz / d * r; } else { const e = [player.x - x0, x1 - player.x, player.z - z0, z1 - player.z], k = e.indexOf(Math.min(...e)); if (k === 0) player.x = x0 - r; else if (k === 1) player.x = x1 + r; else if (k === 2) player.z = z0 - r; else player.z = z1 + r; } };
   for (let i = 0; i < 2; i++) for (const b of near) if (b.y1 > player.y + .45 && b.y0 < player.y + 1.75) push(b.x0, b.z0, b.x1, b.z1);
@@ -89,7 +90,7 @@ function move(dt) {
 function fall(dt, gy, walking, dist, run) {
   player.vy -= 15 * dt; player.y += player.vy * dt;
   if (player.y <= gy) { player.y = gy; player.vy = 0; player.ground = true; } else if (player.ground && player.y - gy < .55) { player.y = gy; player.vy = 0; } else player.ground = false;
-  if (walking && player.ground) { player.bob += dist; stepAcc += dist; if (stepAcc > (run ? 2.3 : 1.55)) { stepAcc = 0; audio.step(); } }
+  if (walking && player.ground) { tutorial.did(run ? 'run' : 'walk', dist); player.bob += dist; stepAcc += dist; if (stepAcc > (run ? 2.3 : 1.55)) { stepAcc = 0; audio.step(); } }
 }
 
 // ---------- HUD ----------
@@ -104,7 +105,7 @@ const arrow = (c, s) => { c.fillStyle = '#ff3355'; c.strokeStyle = '#fff'; c.lin
 let hudT = 0, streetNow = '';
 function hud(dt) {
   const px = shops.room ? shops.door.x : player.x, pz = shops.room ? shops.door.z : player.z, pyaw = shops.room ? shops.yaw() : player.yaw; // indoors the maps show the doorway
-  $('fade').style.opacity = shops.fade;
+  $('fade').style.opacity = shops.fade; tutorial.update(dt, playing && !ride.car && !shops.busy);
   if ((subT -= dt) < 0) sub.textContent = '';
   mini.save(); mini.fillStyle = '#2c5b6b'; mini.fillRect(0, 0, 170, 170); mini.translate(85, 85); mini.rotate(pyaw); mini.scale(.75, .75); mini.drawImage(mapC, -(px + OX) * MS, -(pz + OZ) * MS); mini.restore(); mini.save(); mini.translate(85, 85); arrow(mini, 8); mini.restore();
   if (showBig) { const c = big.getContext('2d'); c.drawImage(mapC, 0, 0); c.save(); c.translate((px + OX) * MS, (pz + OZ) * MS); c.rotate(-pyaw); arrow(c, 13); c.restore(); }
@@ -127,7 +128,7 @@ function renderRoom(eye, yaw, pitch) { // the room and its people, nothing of th
   const one = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uLocal', o.light || [0, 0, 0]); mesh(m); };
   set(u, 'uDyn', 1); set(u, 'uDyn2', 1); for (const f of r.fans) one(roomGL.fan, G.modelMat(f.x, f.y, f.z, f.ph + elapsed * f.sp), { light: r.sample(f.x, f.y - .3, f.z) });
   const blobs = []; for (const p of r.people) { if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .6) continue; one((p.sit ? actors.models.sit : actors.models.peds)[p.kind][p.v], G.modelMat(p.x, p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0, p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: r.sample(p.x, 1.35, p.z) }); blobs.push([p.x, .012, p.z, 0, .45, .45]); }
-  const me = body.figure(); if (me) { one(actors.models.peds[me.kind][me.v], G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: r.sample(me.x, 1.35, me.z) }); blobs.push([me.x, .012, me.z, 0, .45, .45]); }
+  const me = body.figure(); if (me) { one(actors.models.hero, G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: r.sample(me.x, 1.35, me.z) }); blobs.push([me.x, .012, me.z, 0, .45, .45]); }
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); const q = use(P.blob, { uVP: V.m }); gl.bindVertexArray(quad); gl.uniform4f(q.uCol, 0, 0, 0, .5); decals(q, blobs);
   gl.depthMask(true); post.end(quad, .35, elapsed);
 }
@@ -147,7 +148,7 @@ function render(eye, yaw, pitch) {
   const sg = actors.signal(); [sg.ew, sg.ns].forEach((k, i) => mesh(lamps[i][k]));
   set(u, 'uDyn', 1); set(u, 'uDyn2', 1); const blobs = [], beams = [];
   const D = (m, M, o) => { set(u, 'uM', M); set(u, 'uTint1', o.t1 || [1, 1, 1]); set(u, 'uTint2', o.t2 || [1, 1, 1]); set(u, 'uSwing', o.swing || 0); set(u, 'uLocal', o.light); set(u, 'uGloss', o.gloss || 0); set(u, 'uSteer', o.steer || 0); set(u, 'uBrake', o.brake || 0); mesh(m); }; actors.draw(eye, F, D, blobs, beams, ride);
-  const me = !ride.car && body.figure(); if (me) { D(actors.models.peds[me.kind][me.v], G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: city.sample(me.x, me.y + 1.4, me.z) }); blobs.push([me.x, city.groundY(me.x, me.z) + .06, me.z, 0, .45, .45]); }
+  const me = !ride.car && body.figure(); if (me) { D(actors.models.hero, G.modelMat(me.x, me.y, me.z, me.a, me.size), { ...me, light: city.sample(me.x, me.y + 1.4, me.z) }); blobs.push([me.x, city.groundY(me.x, me.z) + .06, me.z, 0, .45, .45]); }
   use(P.water, { ...U, uDyn: 0 }); mesh(water);
   use(P.sky, { ...U, uTan: [V.tan * w / h, V.tan] }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); u = use(P.blob, U); gl.bindVertexArray(quad);
@@ -166,5 +167,5 @@ function draw() {
   if (body.third && !ride.car && (playing || begun)) return shops.room ? renderRoom(body.eye(), player.yaw, player.pitch) : render(body.eye(), player.yaw, player.pitch);
   if (shops.room) renderRoom([player.x, player.y + 1.62 + (playing ? Math.abs(Math.sin(player.bob * 1.9)) * .04 : 0), player.z], player.yaw, player.pitch); else if (ride.car) render(ride.eye(), player.yaw, player.pitch); else if (playing) render([player.x, player.y + 1.66 + Math.abs(Math.sin(player.bob * 1.9)) * .05, player.z], player.yaw, player.pitch); else if (elapsed && begun) render([player.x, player.y + 1.66, player.z], player.yaw, player.pitch); else render([LX + Math.sin(elapsed * .15) * .8, pathY(-8 - (elapsed * .9) % 90) + 2.3, -7 - (elapsed * .9) % 90], Math.sin(elapsed * .2) * .12, .1); }
 function frame(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; tick(dt); draw(); hud(dt); requestAnimationFrame(frame); }
-start(); say('Klikni a rozhliadaj sa myšou.\nW A S D: chôdza     Esc: ovládanie', 9); requestAnimationFrame(frame);
-window.game = { body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats };
+start(); requestAnimationFrame(frame);
+window.game = { tutorial, body, ride, shops, target, player, actors, city, keys, tick, draw, get hour() { return hour; }, set hour(v) { hour = v; }, stats };

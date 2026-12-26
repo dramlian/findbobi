@@ -1,11 +1,12 @@
 // The player's own body and the camera behind it. State only, no drawing. C switches between first and third person.
 import { clamp } from './gl.js';
 import { circles } from './drive.js';
-const LOOK = { kind: 0, v: 1, t1: [.62, .28, .3], t2: [.23, .32, .46], size: 1.02 }; // what the player looks like
+import { HER } from './story/looks.js';
+const LOOK = { t1: HER.top, t2: HER.legs.map(c => c * 1.25), size: HER.size }; // clothes and height; the mesh is heroMesh in people.js
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export function createBody({ player, city, actors, shops }) {
-  const B = { third: false, a: player.yaw + Math.PI, ph: 0, amp: 0, d: 0, y: player.y }; let ox = player.x, oz = player.z, near = null;
+  const B = { third: true, a: player.yaw + Math.PI, ph: 0, amp: 0, d: .9, y: player.y }; let ox = player.x, oz = player.z, near = null;
   B.reset = () => { ox = player.x; oz = player.z; B.y = player.y; B.a = player.yaw + Math.PI; B.amp = 0; B.d = .9; near = null; };
 
   // is this point too close to something solid for the camera?

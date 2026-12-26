@@ -2,6 +2,7 @@
 // mesh.ex = [limb swing, pivot height, tint slot]; a negative em is the knee / elbow bend weight (see WORLD_VS).
 import { Mesh } from './gl.js';
 import { T } from './textures.js';
+import { HER } from './story/looks.js';
 const WHITE = [1, 1, 1], IN = .004;
 const cell = (layer, i, nx, ny) => { const x = i % nx, y = i / nx | 0; return { layer, r: [x / nx + IN, y / ny + IN, (x + 1) / nx - IN, (y + 1) / ny - IN] }; };
 const limbCell = i => cell(T.pLimb, i, 4, 4), topCell = i => cell(i < 4 ? T.pTopA : T.pTopB, i % 4, 2, 2), faceCell = i => cell(T.pFace, i, 4, 3);
@@ -33,15 +34,16 @@ const headAt = dy => { if (dy <= HEAD[2][0]) return HEAD[2]; for (let i = 3; i <
 
 // Hair is one shell from an uneven hairline (edge) up to the crown. f = 1 at the forehead, 0 at the ears, -1 at the nape.
 function hair(m, h, style, col, jag) {
-  const S = { short: { front: .062, side: .004, back: -.062, th: .011 }, part: { front: .054, side: -.012, back: -.066, th: .016 }, thick: { front: .044, side: -.03, back: -.085, th: .021 }, thin: { front: .088, side: .0, back: -.06, th: .006 }, long: { front: .058, side: -.13, back: -.33, th: .016 }, bob: { front: .034, side: -.095, back: -.105, th: .022 }, perm: { front: .056, side: -.1, back: -.14, th: .034 }, tied: { front: .06, side: .0, back: -.05, th: .01 } }[style];
-  const n = 12, rows = style === 'long' ? 6 : 4, tex = limbCell(style === 'perm' ? CURL : HAIR), [u0, v0, u1, v1] = tex.r, base = m.n;
+  const S = { short: { front: .062, side: .004, back: -.062, th: .011 }, part: { front: .054, side: -.012, back: -.066, th: .016 }, thick: { front: .044, side: -.03, back: -.085, th: .021 }, thin: { front: .088, side: .0, back: -.06, th: .006 }, long: { front: .058, side: -.13, back: -.33, th: .016 }, bob: { front: .034, side: -.095, back: -.105, th: .022 }, perm: { front: .056, side: -.1, back: -.14, th: .034 }, tied: { front: .06, side: .0, back: -.05, th: .01 }, wavy: { front: .06, side: -.27, back: -.37, th: .025 } }[style];
+  const wavy = style === 'wavy', n = wavy ? 24 : 12, rows = wavy ? 14 : style === 'long' ? 6 : 4, tex = limbCell(style === 'perm' ? CURL : HAIR), [u0, v0, u1, v1] = tex.r, base = m.n;
   for (let j = 0; j <= n; j++) {
     const t = (j / n + .25) * Math.PI * 2, C = Math.cos(t), N = Math.sin(t), f = -N; // f: +1 front
     const mix = f > 0 ? S.side + (S.front - S.side) * Math.min(1, Math.max(0, f - .42) * 2.6) : S.side + (S.back - S.side) * Math.min(1, -f * 1.5);
-    const edge = mix + (f > .3 ? (style === 'part' ? C * .014 : 0) : 0) + jag[j % n] * .007;
+    const edge = mix + (f > .3 ? (style === 'part' ? C * .014 : 0) : 0) + jag[j % n % 12] * (wavy ? .02 : .007);
     for (let i = 0; i <= rows; i++) {
-      const g = i / rows, dy = edge + (.118 - edge) * (1 - (1 - g) ** 1.45), H = headAt(dy), low = Math.min(1, Math.max(0, (-.06 - dy) / .25)), thick = S.th * (i === 0 ? (style === 'long' || style === 'perm' || style === 'bob' ? .8 : .25) : 1);
-      const x = C * (H[2] + thick) * (1 - low * .12), z = H[1] - N * (H[3] + thick) * (1 - low * .45) - low * .055 - (dy < -.05 ? .012 : 0), y = h + dy + S.th * .8 * g, nl = Math.hypot(C, N, g) || 1;
+      const g = i / rows, dy = edge + (.118 - edge) * (1 - (1 - g) ** 1.45), H = headAt(dy), low = Math.min(1, Math.max(0, (-.06 - dy) / .25)), thick = S.th * (i === 0 ? (wavy || style === 'long' || style === 'perm' || style === 'bob' ? .8 : .25) : 1);
+      let x = C * (H[2] + thick) * (1 - low * .12), z = H[1] - N * (H[3] + thick) * (1 - low * .45) - low * .055 - (dy < -.05 ? .012 : 0); if (wavy) { const a = .011 * Math.min(1, Math.max(0, (.05 - dy) / .12)), q = 1 + .09 * Math.sin(j / n * Math.PI * 18) * Math.min(1, low * 3); x = x * (1 + low * 1.35) * q + Math.sin(dy * 42 + t * 3) * a; z = z * q - low * .035 + Math.cos(dy * 38 + t * 5) * a; }
+      const y = h + dy + S.th * .8 * g, nl = Math.hypot(C, N, g) || 1;
       m.vert([x, y, z], C / nl, g * g * 1.1 / nl, -N / nl, u0 + (u1 - u0) * j / n, v1 + (v0 - v1) * g, tex.layer, col.map(c => c * (.72 + .4 * g)), 0);
     }
   }
@@ -59,11 +61,15 @@ const LOOK = [
 ];
 const TONE = [1, .95, 1.05, .9];
 
-export function pedMesh(kind, sit = false, v = 0) {
-  const m = new Mesh(), o = LOOK[kind][v], F = o.f || kind === 1 || kind === 2 || kind === 5, vest = kind === 3, skirt = kind === 2, tone = vest ? 1 : TONE[(v + kind) % 4], SK = (F ? [.95, .72, .55] : [.87, .63, .46]).map(c => c * tone);
-  const g = o.grey || 0, HC = (v === 3 && !g ? [.13, .085, .06] : [.095, .08, .078]).map((c, i) => c + ([.52, .51, .5][i] - c) * g), D = sit ? -.4 : 0, hip = .92 + D, w = (F ? .9 : 1.04) * (o.bw || 1), E = (x = 0, y = 0, z = 0) => { m.ex = [x, y, z]; };
+// The player: the girlfriend as she looks in the comic. Colours come from story/looks.js; top and trousers are tinted when drawn.
+const HERO = { face: 7, hair: 'wavy', top: 0, arm: SLEEVE, long: 1, leg: DENIM, bw: .95, her: HER };
+export const heroMesh = () => pedMesh(1, false, 0, HERO);
+
+export function pedMesh(kind, sit = false, v = 0, o = LOOK[kind][v]) {
+  const m = new Mesh(), F = o.f || kind === 1 || kind === 2 || kind === 5, vest = kind === 3, skirt = kind === 2, tone = vest ? 1 : TONE[(v + kind) % 4], SK = o.her ? o.her.skin : (F ? [.95, .72, .55] : [.87, .63, .46]).map(c => c * tone);
+  const g = o.grey || 0, HC = o.her ? o.her.hairC.map(c => c * 1.15) : (v === 3 && !g ? [.13, .085, .06] : [.095, .08, .078]).map((c, i) => c + ([.52, .51, .5][i] - c) * g), D = sit ? -.4 : 0, hip = .92 + D, w = (F ? .9 : 1.04) * (o.bw || 1), E = (x = 0, y = 0, z = 0) => { m.ex = [x, y, z]; };
   const jag = Array.from({ length: 12 }, (_, i) => Math.sin(i * 7.3 + v * 2.1 + kind) * (v % 2 ? 1 : .5));
-  const legC = limbCell(skirt ? SKIN : o.leg ?? TROUSER), legK = skirt ? SK : WHITE, thin = skirt ? .74 : 1, fl = o.flare ? 1.28 : 1, shoeC = skirt || F ? [.3, .13, .11] : vest || kind === 4 ? [.3, .36, .42] : v % 2 ? [.85, .83, .78] : [.2, .14, .11], q = F ? .94 : 1;
+  const legC = limbCell(skirt ? SKIN : o.leg ?? TROUSER), legK = skirt ? SK : WHITE, thin = skirt ? .74 : 1, fl = o.flare ? 1.28 : 1, shoeC = o.her ? o.her.shoes : skirt || F ? [.3, .13, .11] : vest || kind === 4 ? [.3, .36, .42] : v % 2 ? [.85, .83, .78] : [.2, .14, .11], q = F ? .94 : 1;
 
   for (const s of [-1, 1]) {
     const x = s * .092 * q;
@@ -72,7 +78,7 @@ export function pedMesh(kind, sit = false, v = 0) {
     if (sit) loft(m, [[x * 1.4, .07, .4, .062 * thin * fl, .066 * thin * fl, 0, .8], [x * 1.45, .3, .425, .06 * thin, .066 * thin], [x * 1.5, .475, .42, .068 * thin, .068 * thin], [x * 1.45, .515, .32, .08 * thin, .072], [x * 1.1, .53, .06, .098, .085, 0, .8]], 8, legC, legK);
     else loft(m, [[x, .06, -.008, .063 * thin * fl, .072 * thin * fl, -1, .78], [x, .29, -.012, .058 * (skirt ? .92 : fl > 1 ? .95 : 1), .066 * (skirt ? .9 : 1), -1, .95], [x, .5, .006, .062 * thin, .066 * thin, -.5], ...(skirt ? [[x, .63, .004, .06, .062, 0, .7]] : [[x, .7, .006, .075 * q, .082 * q, 0], [x * .9, .92, 0, .076 * q, .092 * q, 0, .8]])], 8, legC, legK);
     E(step, hip, 0);
-    { const X = sit ? x * 1.4 : x, Z = sit ? .405 : 0, b = sit ? 0 : -1, k = F ? .9 : 1; loft(m, [[X, .04, Z - .088, .014, .02, b, .8], [X, .045, Z - .066, .037 * k, .05, b, .9], [X, .044, Z + .03, .041 * k, .052, b], [X, .03, Z + .11, .047 * k, .032, b], [X, .022, Z + .172 * k, .02, .014, b, .85]], 6, limbCell(vest || F ? SLIP : SHOE), shoeC, { floor: 0 }); }
+    { const X = sit ? x * 1.4 : x, Z = sit ? .405 : 0, b = sit ? 0 : -1, k = F ? .9 : 1; loft(m, [[X, .04, Z - .088, .014, .02, b, .8], [X, .045, Z - .066, .037 * k, .05, b, .9], [X, .044, Z + .03, .041 * k, .052, b], [X, .03, Z + .11, .047 * k, .032, b], [X, .022, Z + .172 * k, .02, .014, b, .85]], 6, limbCell(!o.her && (vest || F) ? SLIP : SHOE), shoeC, { floor: 0 }); }
 
     // arm: t = 0 shoulder, 1 elbow, 2 wrist
     const hold = kind === 5 && s > 0 && !sit, sw = sit || hold ? 0 : -s * .75, y = 1.382 + D, S = [s * (F ? .178 : .186) * w, y, 0], L = sit ? [s * .27, 1.13 + D, .1] : hold ? [s * .25, 1.15, .1] : [s * .238 * w, 1.13, -.018], W = sit ? [s * .15, 1.18 + D, .33] : hold ? [s * .205, 1.28, .235] : [s * .248 * w, .895, .035];
@@ -100,12 +106,16 @@ export function pedMesh(kind, sit = false, v = 0) {
   loft(m, [[0, 1.41 + D, -.006, .052, .05, 0, .8], [0, 1.555 + D, .0, .044 * k, .048 * k, 0, .8]], 8, limbCell(SKIN), SK, { up: true });
   loft(m, HEAD.slice(0, 7).map(([dy, z, a, b]) => [0, h + dy, z, a * k, b, 0, 1]), 12, C, SK.map(c => c * 1.1), { up: true, proj });
   { const n = [[0, h + .014, .092], [0, h - .031, .112], [-.0145, h - .037, .084], [.0145, h - .037, .084]], f = (a, b, c, nx, ny, nz) => { const i = m.n; for (const p of [a, b, c]) { const t = proj(p); m.vert(p, nx, ny, nz, t[0], t[1], C.layer, SK.map(c => c * 1.1), 0); } m.ix.push(i, i + 1, i + 2); }; f(n[0], n[2], n[1], -.45, .15, .88); f(n[0], n[1], n[3], .45, .15, .88); f(n[2], n[3], n[1], 0, -.8, .6); }
-  if (!['long', 'bob', 'perm'].includes(o.hair)) for (const s of [-1, 1]) loft(m, [[s * .073 * k, h - .03, .006, .003, .006], [s * .081 * k, h - .008, .004, .007, .013], [s * .085 * k, h + .014, 0, .008, .016], [s * .078 * k, h + .03, .002, .003, .006]], 5, limbCell(SKIN), SK.map(c => c * .93));
+  if (!['long', 'bob', 'perm', 'wavy'].includes(o.hair)) for (const s of [-1, 1]) loft(m, [[s * .073 * k, h - .03, .006, .003, .006], [s * .081 * k, h - .008, .004, .007, .013], [s * .085 * k, h + .014, 0, .008, .016], [s * .078 * k, h + .03, .002, .003, .006]], 5, limbCell(SKIN), SK.map(c => c * .93));
   hair(m, h, o.hair, HC, jag);
   if (kind === 2) { const t = limbCell(HAIR); loft(m, [[0, h - .27, -.135, .006, .006], [0, h - .15, -.165, .036, .03], [0, h - .02, -.16, .044, .036], [0, h + .045, -.125, .026, .026], [0, h + .05, -.09, .03, .03]], 7, t, HC); m.box(-.024, h + .032, -.142, .024, h + .062, -.112, [[.3, .4, .75], [.75, .2, .25], [.9, .85, .7], [.2, .5, .4]][v]); }
 
+  if (o.her) { // scarf: a loose ring and one end hanging in front
+    const S = o.her.scarf, t = limbCell(SLEEVE); loft(m, [[0, 1.4, .012, .1, .088, 0, .7], [0, 1.425, .014, .115, .102], [0, 1.465, .008, .098, .092], [0, 1.49, .002, .07, .068, 0, .75]], 14, t, S, { up: true });
+    loft(m, [[.06, 1.13, .125, .034, .008, 0, .8], [.058, 1.25, .132, .034, .012], [.05, 1.36, .122, .03, .014], [.04, 1.44, .1, .024, .014]], 8, t, S);
+  }
   // things carried
-  if ((kind === 1 || kind === 2) && !sit) { const c = kind === 1 ? [.8, .7, .54] : [.4, .27, .2], t = limbCell(BAG); m.ex = [0, 0, 0]; const q = [[.215, .83, .13], [.215, .83, -.12], [.215, 1.02, -.1], [.215, 1.02, .11]], r = q.map(p => [p[0] + .075, p[1], p[2]]); const face = (a, b, c2, d) => m.quad(a, b, c2, d, t.layer, c, t.r); face(r[0], r[1], r[2], r[3]); face(q[1], q[0], q[3], q[2]); face(q[0], r[0], r[3], q[3]); face(r[1], q[1], q[2], r[2]); face(q[3], r[3], r[2], q[2]); for (const z of [-.08, .09]) m.quad([.25, 1.01, z], [.25, 1.01, z + .018], [.12, 1.462, .02], [.12, 1.462, 0], t.layer, c, [t.r[0], t.r[1], t.r[0] + .02, t.r[3]]); }
+  if (!o.her && (kind === 1 || kind === 2) && !sit) { const c = kind === 1 ? [.8, .7, .54] : [.4, .27, .2], t = limbCell(BAG); m.ex = [0, 0, 0]; const q = [[.215, .83, .13], [.215, .83, -.12], [.215, 1.02, -.1], [.215, 1.02, .11]], r = q.map(p => [p[0] + .075, p[1], p[2]]); const face = (a, b, c2, d) => m.quad(a, b, c2, d, t.layer, c, t.r); face(r[0], r[1], r[2], r[3]); face(q[1], q[0], q[3], q[2]); face(q[0], r[0], r[3], q[3]); face(r[1], q[1], q[2], r[2]); face(q[3], r[3], r[2], q[2]); for (const z of [-.08, .09]) m.quad([.25, 1.01, z], [.25, 1.01, z + .018], [.12, 1.462, .02], [.12, 1.462, 0], t.layer, c, [t.r[0], t.r[1], t.r[0] + .02, t.r[3]]); }
   if (kind === 4) loft(m, [[0, h + .03, 0, .29, .29, 0, .85], [0, h + .125, 0, .15, .15], [0, h + .215, 0, .006, .006, 0, 1.1]], 12, limbCell(STRAW), [.9, .76, .48], { up: true });
   if (kind === 5 && !sit) { m.box(.195, 1.24, .255, .213, 2.16, .273, [.42, .38, .34]); E(0, 0, 1); loft(m, [[.15, 1.94, .15, .66, .66, 0, .85], [.15, 2.09, .15, .44, .44], [.15, 2.18, .15, .02, .02, 0, 1.1]], 8, limbCell(BROLLY), WHITE, { up: true }); }
   return m;
