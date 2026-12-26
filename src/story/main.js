@@ -72,11 +72,15 @@ function read(i) { mode = 'book'; freeCover(); $('menu').style.display = $('end'
 let cov = null; const freeCover = () => { if (cov) ink.free(cov.scene); cov = null; };
 function menu() {
   mode = 'menu'; closePage(); freeCover(); $('book').style.display = $('end').style.display = 'none'; $('menu').style.display = 'flex'; const done = !!store.get('done'), i = saved();
-  $('read').textContent = done && !i ? 'Prečítať príbeh znova' : i ? 'Pokračovať v príbehu' : 'Príbeh'; $('play').disabled = !done; $('play').innerHTML = done ? 'Hrať' : 'Hrať<small>Najprv zisti, čo sa stalo Bobimu.</small>';
+  $('read').textContent = done && !i ? 'Prečítať príbeh znova' : i ? 'Pokračovať v príbehu' : 'Príbeh'; $('play').disabled = !done; $('play').innerHTML = done ? store.get('quest') ? 'Pokračovať v hre' : 'Hrať' : 'Hrať<small>Najprv zisti, čo sa stalo Bobimu.</small>';
+  $('again').style.display = done && store.get('quest') ? '' : 'none'; $('again').textContent = 'Začať hru odznova'; delete $('again').dataset.sure;
   const d = cover(done); cov = { d, scene: build(d), t0: performance.now() };
 }
 function saved() { const i = +store.get('at'); return Number.isInteger(i) && i > 0 && i < steps.length ? i : 0; }
 const play = () => { location.href = 'game.html'; };
+// a new game: forget the progress saved by src/quest.js; asks once more first
+$('again').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.innerHTML = 'Naozaj odznova?<small>Peniaze aj mapa sa stratia. Klikni ešte raz.</small>'; return; } try { localStorage.removeItem('bobi.quest'); } catch { } play(); };
+addEventListener('pageshow', e => { if (e.persisted && mode === 'menu') menu(); }); // back from the game
 $('read').onclick = () => read(saved()); $('play').onclick = play; $('go').onclick = play; $('back').onclick = menu; $('skip').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); finish(); };
 $('book').addEventListener('click', next);
 addEventListener('keydown', e => {

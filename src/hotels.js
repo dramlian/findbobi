@@ -15,9 +15,9 @@ export const tier = rich => rich < .35 ? 0 : rich < .7 ? 1 : 2;
 export const roomNo = door => (2 + (door.seed >>> 4) % 8) * 100 + 1 + (door.seed >>> 9) % 18;
 
 export const HOTEL_TALK = {
-  lobby: { keeper: [['熱水要開耐少少先有。', 'Let the hot water run a while before it warms up.'], ['朝早七點有白粥同油條。', 'There is congee and fried dough at seven.'], ['落街記得留低條鎖匙。', 'Leave your key here when you go out.'], ['今晚啱啱仲有間靜嘅房。', 'We still have one quiet room tonight.'], ['要唔要叫部的士？門口就有。', 'Need a taxi? There is one right outside.']],
-    guest: [['我等緊架的士去碼頭。', "I'm waiting for a taxi to the pier."], ['隔籬房打牌打到三點。', 'Next door played mahjong until three.'], ['我由檳城過嚟探阿姊。', 'I came over from Penang to see my sister.'], ['部升降機慢過我行路。', 'That lift is slower than walking.'], ['呢度張床好瞓過屋企。', 'The bed here is better than the one at home.']],
-    porter: [['行李等我嚟啦。', 'Let me take the luggage.'], ['升降機喺呢邊，請。', 'The lift is this way, please.'], ['小心地滑。', 'Mind the floor, it is slippery.']] },
+  lobby: { keeper: [['熱水要開耐少少先有。', 'Teplú vodu nechajte chvíľu tiecť.'], ['朝早七點有白粥同油條。', 'O siedmej je ryžová kaša a vyprážané cesto.'], ['落街記得留低條鎖匙。', 'Keď pôjdete von, nechajte tu kľúč.'], ['今晚啱啱仲有間靜嘅房。', 'Na dnes máme ešte jednu tichú izbu.'], ['要唔要叫部的士？門口就有。', 'Potrebujete taxík? Jeden stojí hneď vonku.']],
+    guest: [['我等緊架的士去碼頭。', 'Čakám na taxík k mólu.'], ['隔籬房打牌打到三點。', 'Vedľa hrali mahjong do tretej rána.'], ['我由檳城過嚟探阿姊。', 'Sme tu na návšteve u sestry, až z Penangu.'], ['部升降機慢過我行路。', 'Ten výťah je pomalší než chôdza.'], ['呢度張床好瞓過屋企。', 'Posteľ je tu lepšia ako doma.']],
+    porter: [['行李等我嚟啦。', 'Ukážte, vezmem vám batožinu.'], ['升降機喺呢邊，請。', 'Výťah je tadiaľto, prosím.'], ['小心地滑。', 'Pozor, šmýka sa.']] },
   bedroom: { keeper: [], guest: [] }
 };
 

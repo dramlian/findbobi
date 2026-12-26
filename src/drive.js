@@ -2,7 +2,7 @@
 import { clamp } from './gl.js';
 import { SPEC } from './vehicles.js';
 import { RW, SW, EX, L0, QUAY } from './city.js';
-export const NAMES = { taxi: ['Taxi', '的士'], sedan: ['Saloon', '房車'], lux: ['Executive saloon', '豪華房車'], hatch: ['Hatchback', '小型車'], coupe: ['Coupé', '跑車'], van: ['Van', '客貨車'], mini: ['Minibus', '小巴'], bus: ['Double-decker', '雙層巴士'], truck: ['Lorry', '貨車'] };
+export const NAMES = { taxi: ['Taxík', '的士'], sedan: ['Sedan', '房車'], lux: ['Limuzína', '豪華房車'], hatch: ['Hatchback', '小型車'], coupe: ['Kupé', '跑車'], van: ['Dodávka', '客貨車'], mini: ['Minibus', '小巴'], bus: ['Poschodový autobus', '雙層巴士'], truck: ['Nákladiak', '貨車'] };
 //               accel, top speed (m/s), grip
 const TUNE = { taxi: [5.5, 27, 8], sedan: [5.8, 28, 8], lux: [6.6, 32, 7.5], hatch: [5.6, 26, 9.5], coupe: [8.4, 37, 9], van: [4.4, 23, 7], mini: [4.6, 25, 7], bus: [2.8, 17, 7], truck: [3.2, 19, 6.5] };
 const HEIGHT = { bus: 4.3, truck: 2.2, mini: 2.3, van: 1.95 };
@@ -18,13 +18,13 @@ export function createDriving({ player, city, actors, audio, say }) {
   R.nearest = () => { if (R.car || player.y > 1) return null; let best = null, bd = 1.7; for (const c of actors.cars) { if (Math.abs(c.x - player.x) + Math.abs(c.z - player.z) > 14) continue; const d = gapTo(c, player.x, player.z); if (d < bd) { bd = d; best = c; } } return best; };
   R.enter = c => {
     const stolen = c.mode === 'ai'; if (stolen) actors.eject(c, player); c.mode = 'player'; c.curb = false; c.turn = null; c.vx = Math.sin(c.a) * c.v; c.vz = Math.cos(c.a) * c.v; c.y = city.groundY(c.x, c.z);
-    R.car = c; R.steer = 0; R.lookIdle = 9; player.yaw = c.a + Math.PI; player.pitch = -.04; audio.engine(true, c.k); audio.door(); say(stolen ? '「喂！我架車呀！」\nHey! That\'s my car!' : `${NAMES[c.k][1]}\n${NAMES[c.k][0]}`, 3);
+    R.car = c; R.steer = 0; R.lookIdle = 9; player.yaw = c.a + Math.PI; player.pitch = -.04; audio.engine(true, c.k); audio.door(); say(stolen ? '「喂！我架車呀！」\nHej! To je moje auto!' : `${NAMES[c.k][1]}\n${NAMES[c.k][0]}`, 3);
   };
   R.exit = (force = false) => {
-    const c = R.car; if (!c) return true; if (!force && Math.hypot(c.vx, c.vz) > 6) { say('Slow down first', 1.2); return false; }
+    const c = R.car; if (!c) return true; if (!force && Math.hypot(c.vx, c.vz) > 6) { say('Najprv spomaľ', 1.2); return false; }
     const lx = Math.cos(c.a), lz = -Math.sin(c.a), fx = Math.sin(c.a), fz = Math.cos(c.a), g = c.hw + .5; let spot = null; // driver's side is the right
     for (const [l, f] of [[-g, .2], [g, .2], [-g, -c.hl * .7], [g, -c.hl * .7], [0, -c.hl - .6], [0, c.hl + .6]]) { const x = c.x + lx * l + fx * f, z = c.z + lz * l + fz * f; if (free(x, z, .36, city.groundY(x, z)) && !actors.cars.some(o => o !== c && Math.hypot(o.x - x, o.z - z) < 8 && gapTo(o, x, z) < .36)) { spot = [x, z]; break; } }
-    if (!spot && !force) { say('No room to open the door', 1.5); return false; }
+    if (!spot && !force) { say('Dvere sa nedajú otvoriť, je tu málo miesta', 1.5); return false; }
     c.mode = 'parked'; c.v = 0; c.vx = c.vz = 0; c.brake = 0; c.steer = 0; R.car = null; audio.engine(false); audio.door(); if (spot) { player.x = spot[0]; player.z = spot[1]; } player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; player.pitch = 0; return true;
   };
   R.look = () => { R.lookIdle = 0; };

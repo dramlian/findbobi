@@ -225,6 +225,9 @@ void main(){v=aCor;vK=1.+smoothstep(250.,900.,distance(uEye,aPos))*3.;vC=aCol;ve
 export const HALO_FS = `in vec2 v;in vec4 vC;in float vK;out vec4 o;uniform float uNight;void main(){float a=max(0.,1.-length(v));o=vec4(vC.rgb*a*a*.26*uNight*vC.a*vK,1.);}`;
 export const BLOB_VS = `in vec2 aPos;uniform mat4 uVP,uM;out vec2 v;void main(){v=aPos;gl_Position=uVP*uM*vec4(aPos.x,0.,aPos.y,1.);}`;
 export const BLOB_FS = `in vec2 v;out vec4 o;uniform vec4 uCol;void main(){float a=max(0.,1.-dot(v,v));o=vec4(uCol.rgb,a*uCol.a);}`;
+// a circle of light standing on the road: aPos = [angle, height 0..1]
+export const RING_VS = `in vec2 aPos;uniform mat4 uVP;uniform vec3 uAt;uniform float uR;out float h;void main(){h=aPos.y;gl_Position=uVP*vec4(uAt+vec3(cos(aPos.x)*uR,aPos.y*1.5,sin(aPos.x)*uR),1.);}`;
+export const RING_FS = `in float h;out vec4 o;uniform vec3 uC;void main(){o=vec4(uC,h<.05?.95:.6*(1.-h)*(1.-h));}`;
 
 // ---------- post: bloom + film grade ----------
 const POST_VS = `in vec2 aPos;out vec2 v;void main(){v=aPos*.5+.5;gl_Position=vec4(aPos,0.,1.);}`;

@@ -1,11 +1,12 @@
 // Builds the static city: one big prelit mesh plus collision boxes, lamps and map data.
 // Axes: +x east, +z south, +y up. Roads run on x = i*PX and z = j*PZ.
 import { Mesh, rng, S } from './gl.js';
-import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS } from './textures.js';
+import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS, taxiSign } from './textures.js';
 import { HOTELS, tier } from './hotels.js';
 export const PX = 64, PZ = 52, NI = 6, NJ = 5, RW = 5, SW = 4, CURB = .15; // RW = half carriageway
 export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY + 40];
 // The stepped market (LX = its centre line) climbs north from the city to a lookout terrace.
+export const TAXI = { x: 181, z: 276.6 }; // in front of the taxi office counter
 export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167;
 export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } return CURB + TOP; }
 // Number of the map chunk at x, z: one per block in and around the city, larger ones for the backdrop
@@ -337,6 +338,13 @@ export function buildCity() {
   for (let i = 0; i < 8; i++) lamp(30 + i * 48, QUAY - 1, 0, -1);
   for (const x of [60, 100, 250, 300, 345]) stall(x, EZ + 19, 2.6, 1.4, pick([[.75, .2, .16], [.9, .8, .6]]), [0, -1.6]);
 
+  // ---------- taxi office: an open booth on the promenade ----------
+  seed('taxi office'); { const x = TAXI.x, z = TAXI.z + 1.4, red = [.62, .14, .1], cream = [.66, .61, .5];
+    sbox(x - 4, 0, z + 4.7, x + 4, 3.2, z + 5, cream); for (const k of [-1, 1]) sbox(x + k * 3.88 - .12, 0, z, x + k * 3.88 + .12, 3.2, z + 4.7, cream);
+    sbox(x - 3.76, 0, z, x + 3.76, 1.02, z + .5, red); m.box(x - 3.9, 1.02, z - .08, x + 3.9, 1.1, z + .58, [.5, .32, .2], T.wood); m.box(x - 4.4, 3.2, z - .8, x + 4.4, 3.45, z + 5.3, red);
+    panel(x, z - .82, [0, -1], 7.6, 3.5, 5.4, taxiSign, 1); m.box(x - 3.9, 3.45, z - .8, x + 3.9, 5.45, z - .6, red); m.quad([x - 3.76, CURB + .02, z + 4.7], [x + 3.76, CURB + .02, z + 4.7], [x + 3.76, CURB + .02, z], [x - 3.76, CURB + .02, z], T.concrete, [.75, .7, .62]);
+    sbox(x + 1.6, 0, z + 3.7, x + 3.2, .8, z + 4.5, [.45, .29, .18], T.wood); m.box(x + 2, .8, z + 3.95, x + 2.4, .95, z + 4.25, [.08, .08, .09]); m.box(x - 3.2, 1.5, z + 4.62, x - .6, 2.7, z + 4.7, [.3, .22, .14]); for (let i = 0; i < 10; i++) m.box(x - 3 + i % 5 * .5, 1.75 + (i / 5 | 0) * .5, z + 4.56, x - 2.9 + i % 5 * .5, 1.95 + (i / 5 | 0) * .5, z + 4.6, i % 3 ? [.9, .72, .2] : [.75, .75, .72]); // desk, telephone, board of keys
+    m.box(x - 1.2, 3.1, z + 1.9, x + 1.2, 3.18, z + 2.1, [1, .95, .8], 0, 1); light(x, 2.7, z + 1.6, [1, .88, .62], 9, 1.1); light(x, 3.4, z - 2, [1, .5, .3], 11, .9); foot.push([x - 4, z, x + 4, z + 5]); }
   // ---------- stepped market, hill path and lookout ----------
   const steps = (z0, y0, n, dz, dy, hw, c) => { for (let i = 0; i < n; i++) { const z = z0 - i * dz, y = y0 + i * dy; m.quad([LX - hw, y, z], [LX + hw, y, z], [LX + hw, y + dy, z], [LX - hw, y + dy, z], T.concrete, c.map(v => v * .85), [0, 0, hw / 2, .06]); m.quad([LX - hw, y + dy, z], [LX + hw, y + dy, z], [LX + hw, y + dy, z - dz], [LX - hw, y + dy, z - dz], T.concrete, c, [0, z / 5, hw / 2.5, (z + dz) / 5]); } };
   for (let k = 0; k < 8; k++) {

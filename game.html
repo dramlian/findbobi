@@ -11,6 +11,7 @@
 <link rel="modulepreload" href="src/audio.js">
 <link rel="modulepreload" href="src/hotels.js">
 <link rel="modulepreload" href="src/tutorial.js">
+<link rel="modulepreload" href="src/quest.js">
 <style>
 html,body{margin:0;height:100%;background:#07060c;overflow:hidden;font-family:"Trebuchet MS","Microsoft JhengHei",sans-serif;color:#fff;user-select:none}
 canvas#c{width:100vw;height:100vh;display:block}
@@ -18,11 +19,13 @@ canvas#c{width:100vw;height:100vh;display:block}
 #clock{top:18px;right:26px;font:700 34px "Courier New",monospace;color:#ffd35c}
 #street{right:26px;bottom:24px;text-align:right;font-size:26px;font-weight:700;color:#ffe9b0}
 #street small{display:block;font-size:20px;color:#ff8a70}
-#mini{position:fixed;left:22px;bottom:22px;width:170px;height:170px;border-radius:50%;border:3px solid #111;box-shadow:0 0 0 2px #c9a24a;pointer-events:none}
+#mini{display:none;position:fixed;left:22px;bottom:22px;width:170px;height:170px;border-radius:50%;border:3px solid #111;box-shadow:0 0 0 2px #c9a24a;pointer-events:none}
 #sub{left:0;right:0;bottom:13%;text-align:center;font-size:23px;white-space:pre-line}
 #hint{left:0;right:0;bottom:8%;text-align:center;font-size:16px;color:#ffd35c}
 #speed{display:none;left:214px;bottom:20px;font:700 38px "Courier New",monospace;color:#ffd35c}#speed small{font-size:17px}#speed i{display:block;font:400 14px "Trebuchet MS",sans-serif;color:#eee}
 #teach{display:none;left:50%;top:9%;transform:translateX(-50%);padding:14px 28px;text-align:center;font-size:24px;line-height:1.7;background:#0b0812d9;border:2px solid #c9a24a;border-radius:12px;text-shadow:none;white-space:nowrap}#teach small{display:block;font-size:14px;color:#cfc8dc}#teach kbd{color:#ffd35c;font-weight:700}#teach i{display:block;height:5px;margin:8px 0 4px;background:#fff3;border-radius:3px;overflow:hidden}#teach b{display:block;width:0;height:100%;background:#ffd35c}#teach.ok{border-color:#6fe08a}#teach.ok b{background:#6fe08a}
+#goal{left:22px;top:18px;max-width:26vw;font-size:19px;line-height:1.35}#goal small{display:block;font-size:13px;letter-spacing:.08em;color:#ffd35c}#goal b{display:block;margin-top:4px;color:#8df0a0;font:700 22px "Courier New",monospace}
+#talk{display:none;position:fixed;left:50%;bottom:5%;transform:translateX(-50%);width:min(760px,86vw);box-sizing:border-box;padding:16px 26px 12px;background:#0b0812e6;border:2px solid #c9a24a;border-radius:12px;font-size:20px;line-height:1.4}#talk b{color:#ffd35c;font-size:17px}#talk small{margin-left:12px;color:#cfc8dc;font-size:15px}#talk p{margin:4px 0 10px}#talk div{padding:4px 12px;border-left:3px solid #fff3;color:#cfc8dc;cursor:pointer}#talk div.on{border-color:#ffd35c;background:#ffd35c26;color:#fff}#talk i{display:block;margin-top:8px;font:400 13px "Trebuchet MS",sans-serif;color:#a8a0b8;white-space:pre}
 #dot{left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fffc;border-radius:50%}
 #big{position:fixed;inset:0;margin:auto;max-width:92vw;max-height:88vh;border:3px solid #c9a24a;display:none;pointer-events:none}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
@@ -31,15 +34,15 @@ canvas#c{width:100vw;height:100vh;display:block}
 #menu b{font-size:24px;color:#ffe08a;text-shadow:1px 1px 3px #000}
 #menu p{line-height:1.9;color:#eee;text-align:center;text-shadow:1px 1px 3px #000}
 kbd{background:#0009;border:1px solid #c9a24a;border-radius:4px;padding:1px 7px;font-family:inherit}
-#menu.load{background:#07060c}#menu.load>:not(#go){display:none}#home{color:#8ff2ff;font-size:20px;padding:8px 16px}
+#menu.load{background:#07060c}#menu.load>:not(#go){display:none}#home,#again{color:#8ff2ff;font-size:20px;padding:8px 16px}#again{font-size:16px;color:#cfc8dc;text-decoration:underline}
 </style></head><body>
 <canvas id="c"></canvas><div id="fade"></div>
 <div id="dot" class="hud"></div><div id="clock" class="hud"></div><div id="street" class="hud"></div>
-<div id="speed" class="hud"></div><div id="sub" class="hud"></div><div id="hint" class="hud"></div><div id="teach" class="hud"></div>
+<div id="speed" class="hud"></div><div id="sub" class="hud"></div><div id="hint" class="hud"></div><div id="teach" class="hud"></div><div id="goal" class="hud"></div><div id="talk"></div>
 <canvas id="mini" width="170" height="170"></canvas><canvas id="big"></canvas>
 <div id="menu" class="load"><h1>PAUZA</h1><b id="go">Načítavam…</b>
 <p><kbd>W A S D</kbd> chôdza &nbsp; <kbd>Myš</kbd> rozhliadanie &nbsp; <kbd>Pravé tlačidlo</kbd> priblíženie &nbsp; <kbd>Shift</kbd> beh &nbsp; <kbd>Medzerník</kbd> skok<br>
 <kbd>F</kbd> vojsť do obchodu alebo hotela / nastúpiť do auta / vystúpiť &nbsp; <kbd>E</kbd> rozprávať sa &nbsp; <kbd>C</kbd> zmena pohľadu<br>
-<kbd>Medzerník</kbd> ručná brzda &nbsp; <kbd>H</kbd> klaksón &nbsp; <kbd>M</kbd> mapa &nbsp; <kbd>T</kbd> posunúť o hodinu &nbsp; <kbd>N</kbd> zvuk<br>
-Presun: <kbd>1</kbd> schodový trh &nbsp; <kbd>2</kbd> nočný trh &nbsp; <kbd>3</kbd> vyhliadka &nbsp; <kbd>4</kbd> prístav</p><a id="home" href="./">Späť do menu</a></div>
+<kbd>Medzerník</kbd> ručná brzda &nbsp; <kbd>H</kbd> klaksón &nbsp; <kbd>M</kbd> mapa, keď ju kúpiš &nbsp; <kbd>T</kbd> posunúť o hodinu &nbsp; <kbd>N</kbd> zvuk<br>
+Presun s mapou: <kbd>1</kbd> schodový trh &nbsp; <kbd>2</kbd> nočný trh &nbsp; <kbd>3</kbd> vyhliadka &nbsp; <kbd>4</kbd> prístav</p><a id="home" href="./">Späť do menu</a><a id="again">Začať hru odznova</a></div>
 <script type="module" src="src/main.js"></script></body></html>

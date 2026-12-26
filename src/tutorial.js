@@ -7,7 +7,7 @@ const STEPS = [ // [what must be done, how much of it, text]
   ['run', 10, `Drž ${K('Shift')} a ${K('W')}: beh`],
   ['jump', 1, `${K('Medzerník')} skok`],
   ['view', 2, `${K('C')} pohľad vlastnými očami, ešte raz ${K('C')} a si späť`],
-  ['read', 12, `${K('F')} vojsť dnu alebo nastúpiť do auta<br>${K('E')} rozprávať sa &nbsp; ${K('M')} mapa<br>${K('Esc')} pauza a všetky ovládacie klávesy`] // read: seconds on screen
+  ['read', 12, `${K('F')} vojsť dnu alebo nastúpiť do auta<br>${K('E')} rozprávať sa s ľuďmi<br>${K('Esc')} pauza a všetky ovládacie klávesy`] // read: seconds on screen
 ];
 export function createTutorial(el) {
   let i = 0, done = 0, rest = 0;

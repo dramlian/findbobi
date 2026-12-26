@@ -2,7 +2,7 @@
 import { rng } from './gl.js';
 const W = 256, Q = 2, RES = W * Q, R = rng(1980), layers = [], CJK = '"Microsoft JhengHei","PingFang HK","Noto Sans TC",sans-serif';
 import { HOTELS } from './hotels.js';
-export const T = {}, hotelSigns = [], signsV = [], signsH = [], signsP = [], plates = [], shopSigns = { grocery: [], pharmacy: [], cafe: [] };
+export const T = {}, hotelSigns = [], signsV = [], signsH = [], signsP = [], plates = [], shopSigns = { grocery: [], pharmacy: [], cafe: [] }, taxiSign = {};
 const pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a);
 
 export const STREETS = [['Lantern Street', '燈籠街'], ['Jade Street', '翠玉街'], ['Temple Gate Road', '廟門道'], ['Fortune Street', '福運街'], ['Old Dock Road', '舊塢道'], ['Harbour Parade', '海傍道'],
@@ -399,6 +399,8 @@ function people() {
 }
 
 export function uploadTextures(gl) {
+  // the taxi office; painted last so that nothing above it changes
+  taxiSign.layer = layer(null, c => { rect(c, '#b3121a', 0, 0, W, 64); for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) rect(c, '#f2c21c', i * 8, j ? 56 : 0, 8, 8); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff6c8'; c.font = `900 31px ${CJK}`; c.fillText('金龍的士', 74, 33); c.font = '900 25px "Trebuchet MS",sans-serif'; c.fillText('TAXI', 190, 24); c.font = '700 11px "Trebuchet MS",sans-serif'; c.fillText('GOLDEN DRAGON', 190, 45, 104); }); taxiSign.uv = [0, 0, 1, .25];
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, RES, RES, layers.length);
   layers.forEach((d, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, RES, RES, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer)));

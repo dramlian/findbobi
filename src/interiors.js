@@ -21,8 +21,8 @@ export function createInteriors({ player, city, actors, audio }) {
   S.here = () => {
     const r = S.room; if (!r || job) return null; let best = null, bd = 9; const aim = (x, z) => { x -= player.x; z -= player.z; return (-Math.sin(player.yaw) * x - Math.cos(player.yaw) * z) / (Math.hypot(x, z) || 1); };
     const offer = (p, reach, text, use) => { const d = Math.hypot(player.x - p.x, player.z - p.z), q = d - aim(p.x, p.z) * .8; if (d < reach && q < bd) { bd = q; best = { text, use }; } };
-    offer(r.exit, 1.5, r.type === 'bedroom' ? 'Back to the lobby' : `Leave the ${SHOPS[r.type][0]}`, () => r.type === 'bedroom' ? S.go('lobby') : S.leave());
-    for (const s of r.spots) s.id === 'lift' ? offer(s, s.r, `Take the lift to room ${r.no}`, () => S.go('bedroom')) : offer(s, s.r, 'Sleep until 07:00', S.sleep); return best;
+    offer(r.exit, 1.5, r.type === 'bedroom' ? 'Späť do haly' : 'Vyjsť von', () => r.type === 'bedroom' ? S.go('lobby') : S.leave());
+    for (const s of r.spots) s.id === 'lift' ? offer(s, s.r, `Výťahom do izby ${r.no}`, () => S.go('bedroom')) : offer(s, s.r, 'Spať do 7:00', S.sleep); return best;
   };
   // direction the player would face if the room were lying behind its front, for the maps
   S.yaw = () => player.yaw + Math.atan2(S.door.nx, S.door.nz);

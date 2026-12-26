@@ -2,7 +2,7 @@
 import { Mesh, rng, modelMat } from './gl.js';
 import { SPEC, carMesh, busMesh, truckMesh, cockpitMesh, steeringMesh, needleMesh } from './vehicles.js';
 import { pedMesh, heroMesh, VARIANTS } from './people.js';
-import { PX, PZ, NI, NJ, RW, EX, DIR, CURB, QUAY, PIER } from './city.js';
+import { PX, PZ, NI, NJ, RW, EX, DIR, CURB, QUAY, PIER, EZ, TAXI } from './city.js';
 const R = rng(77), pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a);
 const RV = rng(4242); // looks only: must not disturb R, which lays out the traffic
 const GLASS = [.16, .2, .23], DARK = [.1, .1, .1], WHITE = [1, 1, 1];
@@ -21,7 +21,7 @@ function ferryMesh() { const m = new Mesh(), g = [.12, .34, .24], w = [.93, .92,
 function junkMesh() { const m = new Mesh(), h = [.36, .22, .13]; m.hexa(-.8, [-1.6, 1.6, -6, 6], 1.4, [-2.4, 2.4, -8, 8.5], h); m.hexa(1.4, [-2.3, 2.3, -8, -4], 3.4, [-2.1, 2.1, -8.5, -4.2], h); for (const [z, H, l] of [[0, 14, 6], [5.5, 9, 3.8], [-6, 7.5, 2.8]]) { m.tube([0, 1, z], [0, H, z], .16, .08, 5, [.45, .33, .2]); const n = 5; for (let i = 0; i < n; i++) { const y = 2.6 + (H - 3) * i / n, e = 2.6 + (H - 3) * (i + 1) / n, a = l * (1 - .1 * i), b = l * (.9 - .1 * i) * (i === n - 1 ? .55 : 1), k = i % 2 ? .95 : .8; m.quad([.1, y, z - a * .75], [.1, y, z + a * .35], [.1, e, z + b * .35], [.1, e, z - b * .75], 0, [.62 * k, .24 * k, .15 * k]); m.box(.05, y - .04, z - a * .78, .15, y + .04, z + a * .38, [.4, .3, .2]); } } m.box(-.1, 3.5, -8.4, .1, 3.8, -8.2, [1, .8, .4], 0, 1); return m; }
 function shipMesh() { const m = new Mesh(); m.hexa(-2, [-8, 8, -50, 50], 8, [-9, 9, -54, 60], [.2, .22, .26]); m.box(-9.1, 0, -51, 9.1, 1.4, 52, [.55, .15, .12]); m.box(-7, 8, -50, 7, 20, -36, [.92, .91, .86]); m.tube([0, 20, -44], [0, 27, -44], 2.4, 2.2, 8, [.75, .3, .15]); for (let z = -25; z < 45; z += 14) { m.box(-7, 8, z, 7, 10, z + 9, [.5, .4, .3]); m.tube([0, 8, z + 11], [0, 21, z + 11], .4, .3, 5, [.8, .7, .45]); } for (let x = -6; x < 6; x += 2) for (const y of [11, 14, 17]) m.box(x, y, -36, x + 1.1, y + 1, -35.9, [1, .85, .5], 0, 1); return m; }
 
-export const LINES = [['早晨！', 'Morning!'], ['食咗飯未呀？', 'Have you eaten yet?'], ['今日好熱呀。', "It's so hot today."], ['唔該借借！', 'Excuse me, coming through!'], ['架飛機飛得好低呀！', 'That plane is flying so low!'], ['夜市嗰邊好多嘢食。', 'Plenty to eat over at the night market.'], ['我趕住搭渡輪。', "I'm rushing to catch the ferry."], ['屋租又加喇……', 'The rent went up again…'], ['你識唔識打麻雀呀？', 'Do you know how to play mahjong?'], ['去間廟度拜吓啦。', 'Go pay your respects at the temple.'], ['海傍啲風好舒服。', 'The breeze on the waterfront is lovely.'], ['平啲得唔得呀？', 'Can you make it cheaper?'], ['今晚啲霓虹燈好靚。', 'The neon is beautiful tonight.'], ['小心架巴士呀！', 'Mind the bus!'], ['飲杯凍奶茶先。', 'Time for an iced milk tea.'], ['我個仔想做明星。', 'My son wants to be a film star.'], ['聽日可能打風。', 'There might be a typhoon tomorrow.']];
+export const LINES = [['早晨！', 'Dobré ráno!'], ['食咗飯未呀？', 'Už ste jedli?'], ['今日好熱呀。', 'Dnes je ale horúco.'], ['唔該借借！', 'S dovolením, nech prejdem!'], ['架飛機飛得好低呀！', 'To lietadlo letí tak nízko!'], ['夜市嗰邊好多嘢食。', 'Na nočnom trhu je kopa dobrého jedla.'], ['我趕住搭渡輪。', 'Ponáhľam sa na trajekt.'], ['屋租又加喇……', 'Nájomné zase išlo hore…'], ['你識唔識打麻雀呀？', 'Viete hrať mahjong?'], ['去間廟度拜吓啦。', 'Zájdite sa pokloniť do chrámu.'], ['海傍啲風好舒服。', 'Na nábreží tak príjemne fúka.'], ['平啲得唔得呀？', 'Nedáte to lacnejšie?'], ['今晚啲霓虹燈好靚。', 'Neóny sú dnes večer nádherné.'], ['小心架巴士呀！', 'Pozor na autobus!'], ['飲杯凍奶茶先。', 'Najprv si dám ľadový čaj s mliekom.'], ['我個仔想做明星。', 'Môj syn chce byť filmová hviezda.'], ['聽日可能打風。', 'Zajtra možno príde tajfún.']];
 
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = v; } return o; };
 const local = (x, y, z, tilt, spin) => { const c = Math.cos(tilt), s = Math.sin(tilt), k = Math.cos(spin), n = Math.sin(spin); return new Float32Array([k, c * n, s * n, 0, -n, c * k, s * k, 0, 0, -s, c, 0, x, y, z, 1]); };
@@ -36,7 +36,7 @@ const segLen = d => (d % 2 ? PZ : PX) - 2 * GAP;
 export function createActors(gl, city) {
   const up = m => m.upload(gl), looks = (k, sit) => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, sit, v)));
   const M = { taxi: up(carMesh(SPEC.sedan, { roof: [.74, .75, .77], taxi: true })), sedan: up(carMesh(SPEC.sedan)), lux: up(carMesh(SPEC.lux)), hatch: up(carMesh(SPEC.hatch)), coupe: up(carMesh(SPEC.coupe)), van: up(carMesh(SPEC.van)), mini: up(carMesh(SPEC.mini, { paint: [.88, .82, .62], band: [.72, .08, .07] })), bus: up(busMesh()), truck: up(truckMesh(ri)),
-    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
+    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), wave: [0, 1, 2, 3].map(k => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, false, v, undefined, true)))), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
   const KIND = { taxi: [2.3, .88, 9.5], sedan: [2.3, .88, 9], lux: [2.6, .93, 9], hatch: [1.95, .82, 9], coupe: [2.3, .89, 11], van: [2.35, .89, 8.5], mini: [2.9, 1.01, 10.5], bus: [4.9, 1.24, 7.5], truck: [3.1, 1.06, 7.5] };
   const PAINT = [[.78, .72, .58], [.8, .79, .74], [.22, .33, .5], [.38, .09, .09], [.62, .46, .16], [.16, .27, .2], [.6, .61, .62], [.4, .27, .17], [.5, .62, .66], [.09, .09, .1], [.62, .13, .08]];
   const make = (k, o) => { const [hl, hw, v] = KIND[k]; return { k, mesh: M[k], hl, hw, vmax: v * ri(.88, 1.1), v: 0, turn: null, tint: k === 'taxi' ? [.66, .05, .04] : pick(PAINT), x: 0, y: 0, z: 0, a: 0, stuck: 0, ghost: 0, off: 0, spin: 0, steer: 0, brake: 0, roll: 0, mode: 'ai', ...o }; };
@@ -61,6 +61,10 @@ export function createActors(gl, city) {
     for (const gap of [6.5, 5.4]) for (const o of [4.6, 5.6, -4.6, -5.6, 6.6, -6.6, 9.4, 10.6, -9.4, -10.6, 12, -12, 15, -15, 18, -18, 21, -21]) { if (!n || gap < 6 && cars.at(-1).waiting === h.id) break; const x = rx + hx * o, z = rz + hz * o, u = (hx ? x * hx : z * hz) + 9 * L, t = u % L; if (t < 13.2 || t > L - 13.2) continue; const X = x - h.nx * 4.02, Z = z - h.nz * 4.02; if (cars.some(c => c.curb && Math.hypot(c.x - X, c.z - Z) < gap)) continue;
       cars.push(make('taxi', { mode: 'parked', curb: true, waiting: h.id, i: Math.round((x - hx * t) / PX), j: Math.round((z - hz * t) / PZ), d, s: 0, x: X, z: Z, a: Math.atan2(hx, hz) })); n--; } }
 
+  // the taxi office: its boss behind the counter and two cars at the kerb
+  peds.push(mk({ k: 3, v: 1, x: TAXI.x, z: TAXI.z + 2.6, a: Math.PI, a0: Math.PI, x0: TAXI.x, z0: TAXI.z + 2.6, idle: true, boss: true, size: 1.02 }));
+  for (const x of [TAXI.x - 3, TAXI.x - 9.5]) { for (let i = cars.length - 1; i >= 0; i--) if (cars[i].curb && Math.hypot(cars[i].x - x, cars[i].z - EZ - 4.02) < 5.6) cars.splice(i, 1); cars.push(make('taxi', { mode: 'parked', curb: true, office: true, i: 3, j: NJ, d: 2, s: 0, x, z: EZ + 4.02, a: Math.atan2(-1, 0) })); }
+
   const plane = { x: 0, y: 0, z: 0, t: -12 }, boats = [{ mesh: M.ferry, x0: PIER[1] + 14, z0: QUAY + 24, x1: 330, z1: 800, t: 0, p: 150, y: -.6 }, { mesh: M.ferry, x0: 60, z0: 790, x1: 20, z1: 350, t: 60, p: 170, y: -.6 }];
   for (const [x, z, s, v] of [[60, 400, 1, 1.3], [320, 470, 1.1, -1], [180, 560, 1, 1.6], [-120, 430, 1, 1], [430, 380, .9, -1.4]]) boats.push({ mesh: M.junk, x, z, s, v, y: -1.1 }); boats.push({ mesh: M.ship, x: -300, z: 690, s: 1, v: 3, y: -2 });
   const e_w = p => p.lane2.w; let time = 0, horn = 0;
@@ -75,6 +79,10 @@ export function createActors(gl, city) {
     const D = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]); c.turn = { p, q, r, L: nd === c.d ? D(p, r) : (D(p, r) + D(p, q) + D(q, r)) / 2, ni, nj, nd };
   }
   cars.forEach(carPos);
+  // more people while the game runs: spawn puts one down as described, walker one who strolls off along the pavement
+  const spawn = o => { const p = mk(o); peds.push(p); return p; };
+  const walker = o => { const bi = Math.max(0, Math.min(NI - 1, Math.floor(o.x / PX))), bj = Math.max(0, Math.min(NJ - 1, Math.floor(o.z / PZ))); return spawn({ a: 0, bi, bj, cx: o.x > (bi + .5) * PX ? 1 : 0, cz: o.z > (bj + .5) * PZ ? 1 : 0, lane: 2.4, wait: 0, cross: true, ...o }); };
+  const release = p => { Object.assign(p, { bi: Math.max(0, Math.min(NI - 1, Math.floor(p.x / PX))), bj: Math.max(0, Math.min(NJ - 1, Math.floor(p.z / PZ))), cx: 0, cz: 1, lane: 2.4, wait: 1, cross: true, script: false }); }; // a scripted person becomes an ordinary passer-by
   function eject(c, player) { // the driver gets out on the pavement side, then walks off
     const x = c.x + Math.cos(c.a) * 1.7, z = c.z - Math.sin(c.a) * 1.7, bi = Math.max(0, Math.min(NI - 1, Math.floor(x / PX))), bj = Math.max(0, Math.min(NJ - 1, Math.floor(z / PZ)));
     peds.push(mk({ k: 0, x, z, a: c.a, bi, bj, cx: x > (bi + .5) * PX ? 1 : 0, cz: z > (bj + .5) * PZ ? 1 : 0, lane: 2.4, wait: 0, cross: true, talk: 3 }));
@@ -115,7 +123,7 @@ export function createActors(gl, city) {
       carPos(c);
     }
     for (const p of peds) {
-      p.moving = 0;
+      p.moving = 0; if (p.script) continue; // moved by taxi.js or guide.js
       if (pc && !p.sit) { // jump clear of the player's car
         const dx = p.x - pc.x, dz = p.z - pc.z; if (dx * dx + dz * dz < 900) {
           const sx = Math.sin(pc.a), sz = Math.cos(pc.a), dir = pc.v < 0 ? -1 : 1, f = (dx * sx + dz * sz) * dir, l = dx * sz - dz * sx, sp = Math.abs(pc.v), side = l >= 0 ? 1 : -1;
@@ -150,9 +158,9 @@ export function createActors(gl, city) {
       } else D(c.mesh, base, opt);
       blob.push([c.x, g + .035, c.z, c.a, c.hw * 1.45, c.hl * 1.2]); if (c.mode === 'ai') { const q = c.hl + 3.6; beams.push([c.x + Math.sin(c.a) * q, g + .05, c.z + Math.cos(c.a) * q, c.a, 1.7, 4.2]); }
     }
-    for (const p of peds) { const y = city.groundY(p.x, p.z); if (!vis(p.x, y + 1, p.z, 2, 120)) continue; if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ D((p.sit ? M.sit : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
+    for (const p of peds) { const y = city.groundY(p.x, p.z); if (!vis(p.x, y + 1, p.z, 2, 120)) continue; if (Math.hypot(p.x - eye[0], p.z - eye[2]) < .75 && Math.abs(eye[1] - y - 1) < 1.3) continue; /* brushing past the camera */ const up = p.hail && !p.moving && !(p.talk > 0); D((p.sit ? M.sit : up ? M.wave : M.peds)[p.kind][p.v], modelMat(p.x, y + (p.moving ? Math.abs(Math.sin(p.ph * .5)) * .03 : 0), p.z, p.a, p.size), { t1: p.t1, t2: p.t2, swing: up ? Math.sin(time * 7 + p.ph) : p.moving ? Math.sin(p.ph * .5) * .55 : 0, steer: p.moving ? Math.cos(p.ph * .5) : 0, light: city.sample(p.x, y + 1.4, p.z) }); blob.push([p.x, y + .06, p.z, 0, .45, .45]); }
     if (plane.on) D(M.plane, modelMat(plane.x, plane.y, plane.z, plane.a, 1, plane.roll), { light: [.35, .3, .3] });
     for (const b of boats) D(b.mesh, modelMat(b.x, b.y + Math.sin(time * .8 + b.x * .1) * .12, b.z, b.a, b.s || 1, Math.sin(time * .7 + b.z) * .02), { light: [.15, .13, .12] });
   }
-  return { update, draw, eject, cars, peds, plane, models: M, signal: () => signal(time) };
+  return { update, draw, eject, spawn, walker, release, cars, peds, plane, models: M, signal: () => signal(time) };
 }
