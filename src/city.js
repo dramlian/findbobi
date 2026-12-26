@@ -99,7 +99,7 @@ export function buildCity() {
       for (let i = 0; i < n; i++) units.push({ id: `${group}/${lot}${k}${i}`, s, i, n, w: len(s) / n, arcade, oy: m.oy, hotel: own });
     }
     for (const k of back) wall(side(r, k), 0, G, T.alley, W3, 10, 4.3);
-    for (const k of ['N', 'S', 'E', 'W']) { if (party.includes(k)) wall(side(u, k), G, H, T.concrete, [.85, .83, .8], 14, 14, G, false); else wall(side(u, k), G, H, L, col); }
+    for (const k of ['N', 'S', 'E', 'W']) { if (party.includes(k)) wall(side(u, k), G, H, L, col.map(v => v * .92), 12, 12.8, G, false); /* seen above a lower neighbour, so it has windows too */ else wall(side(u, k), G, H, L, col); }
     if (arcade) {
       const f = front === 'N' ? [u[0], u[1], u[2], r[1]] : [u[0], r[3], u[2], u[3]];
       m.quad([f[0], G, f[1]], [f[2], G, f[1]], [f[2], G, f[3]], [f[0], G, f[3]], T.concrete, [.8, .78, .74]);
