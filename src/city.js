@@ -1,7 +1,7 @@
 // Builds the static city: one big prelit mesh plus collision boxes, lamps and map data.
 // Axes: +x east, +z south, +y up. Roads run on x = i*PX and z = j*PZ.
 import { Mesh, rng, S } from './gl.js';
-import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS, taxiSign } from './textures.js';
+import { T, signsV, signsH, signsP, shopSigns, hotelSigns, plates, STREETS, taxiSign, tramSign } from './textures.js';
 import { HOTELS, tier } from './hotels.js';
 export const PX = 64, PZ = 52, NI = 6, NJ = 5, RW = 5, SW = 4, CURB = .15; // RW = half carriageway
 export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY + 40];
@@ -9,6 +9,14 @@ export const EX = NI * PX, EZ = NJ * PZ, QUAY = EZ + 28, PIER = [196, 210, QUAY 
 export const TAXI = { x: 181, z: 276.6 }; // in front of the taxi office counter
 export const LX = 192, L0 = -9, L1 = -121, L2 = -330, L3 = -351, TOP = 167;
 export function pathY(z) { const d = L0 - z; if (d <= 0) return CURB; if (d < 112) { const k = Math.floor(d / 14), f = d - 14 * k; return CURB + 3 * k + (f <= 8 ? 0 : (f - 8) / 2); } if (d < 321) { const e = d - 112, k = Math.floor(e / 19), f = e - 19 * k; return CURB + 24 + 13 * k + (f <= 4 ? 0 : (f - 4) / 15 * 13); } return CURB + TOP; }
+// The tram climbs behind the market houses: x offset from LX at the bottom, where the cars stop at both ends
+export const TRAM = { dx: 27.5, z0: -17.5, z1: -338 };
+const tramRise = d => d < 20 ? 0 : d < 112 ? (d - 20) * 24 / 92 : d < 321 ? 24 + (d - 112) * 143 / 209 : TOP;
+// The rails at z. side = -1 or 1: which way to go around the other car in the passing loop halfway up
+export function tramTrack(z, side = 0) {
+  const t = Math.min(1, Math.max(0, (-z - 150) / 150)), k = Math.min(1, Math.max(0, (30 - Math.abs(z - (TRAM.z0 + TRAM.z1) / 2)) / 14)), e = Math.min(1, Math.max(0, (-z - 300) / 30)); let y = 0; for (let i = -3; i < 4; i++) y += tramRise(L0 - z + i * 3) / 7;
+  return { x: LX + TRAM.dx - 10.9 * t * t * (3 - 2 * t) + side * 1.75 * k * k * (3 - 2 * k), y: CURB + .1 + y - .75 * e };
+}
 // Number of the map chunk at x, z: one per block in and around the city, larger ones for the backdrop
 export const CHUNK = 64, FAR_CHUNK = 512;
 export const chunkAt = (x, z) => { const s = x > -CHUNK && x < EX + CHUNK && z > L3 - CHUNK && z < PIER[2] ? CHUNK : FAR_CHUNK; return (s === CHUNK ? 0 : 2 ** 26) + (Math.floor(x / s) + 4096) * 8192 + Math.floor(z / s) + 4096; };
@@ -262,7 +270,7 @@ export function buildCity() {
   // ---------- edges of the playable area ----------
   const run = (from, to, fn) => { let p = from; while (p < to - .1) { let e = p + ri(10, 15); if (to - e < 8) e = to; fn(p, e); p = e; } };
   const edge = (r, k) => building(r, { floors: 4 + R() * 9 | 0, type: pick(['tong', 'tong', 'ribbon', 'hotel']), street: [k], party: ['N', 'S', 'E', 'W'].filter(q => q !== k), busy: .7 });
-  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 21, EX + RW + SW + 14]]) seed('edge N ' + (a < 0 ? 'west' : 'east')), run(a, b, (a, b) => edge([a, -RW - SW - 14, b, -RW - SW], 'S'));
+  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 34, EX + RW + SW + 14]]) seed('edge N ' + (a < 0 ? 'west' : 'east')), run(a, b, (a, b) => { const r = [a, -RW - SW - 14, b, -RW - SW]; edge(r, 'S'); if (a > LX) for (const k of ['N', 'E', 'W']) wall(side(r, k), 0, 4.3, T.alley, W3, 10, 4.3); });
   seed('edge W'); run(-RW - SW, QUAY, (a, b) => edge([-RW - SW - 14, a, -RW - SW, b], 'E')); seed('edge E'); run(-RW - SW, QUAY, (a, b) => edge([EX + RW + SW, a, EX + RW + SW + 14, b], 'W'));
   for (let i = 0; i < 7; i++) { if (i !== 3) lamp(24 + i * 56, -RW - .5, 0, 1); lamp(8 + i * 58, EZ + RW + .5, 0, -1); }
   for (let j = 0; j < 5; j++) { lamp(-RW - .5, 20 + j * 52, 1, 0); lamp(EX + RW + .5, 34 + j * 52, -1, 0); }
@@ -353,7 +361,7 @@ export function buildCity() {
     for (const s of [-1, 1]) {
       seed('steps ' + k + (s < 0 ? 'W' : 'E')); const gap = (k + (s < 0 ? 0 : 1)) % 3 !== 2; // two lots in three keep a doorway clear between the stalls and the steps
       const r = s < 0 ? [LX - 21, z0, LX - 7, z1] : [LX + 7, z0, LX + 21, z1], f = s < 0 ? 'E' : 'W';
-      building(r, { floors: 5 + R() * 6 | 0, type: chance(.8) ? 'tong' : 'estate', street: k ? [f] : [f, 'S'], back: k === 7 ? ['N', s < 0 ? 'W' : 'E'] : [s < 0 ? 'W' : 'E'], party: k ? ['N', 'S'] : ['N'], busy: .55 });
+      building(r, { floors: 5 + R() * 6 | 0, type: chance(.8) ? 'tong' : 'estate', street: k ? [f] : [f, 'S'], back: k === 7 ? ['N', s < 0 ? 'W' : 'E'] : [s < 0 ? 'W' : 'E'], party: k ? ['N', 'S'] : ['N'], busy: .55 }); if (s > 0) for (const q of k === 7 ? ['E', 'N'] : ['E']) wall(side(r, q), -7, 0, T.concrete, [.7, .68, .62], 10, 10); // foundations, seen from the tram
       for (let i = 0; i < 2; i++) bay([LX + s * 6.95, z1 - .15 - i * 3.95], [0, -1], [-s, 0], i && gap ? 1.95 : 3.7, k === 3 && i ? 'cook' : 'wet');
     }
     m.oy = 0; seed('lane ' + k);
@@ -365,11 +373,25 @@ export function buildCity() {
   for (let i = 0; i < 69; i++) for (const s of [-1, 1]) { const z = L1 - i * 3 - .1, y = pathY(z), y2 = pathY(z - 3), x = LX + s * 2.6; m.box(x - .05, y - 1.5, z - .05, x + .05, y + .95, z + .05, [.36, .34, .3]); m.quad([x, y + .82, z], [x, y2 + .82, z - 3], [x, y2 + .92, z - 3], [x, y + .92, z], 0, [.4, .38, .34]); m.quad([x, y - 2.5, z], [x, y2 - 2.5, z - 3], [x, y2, z - 3], [x, y, z], T.concrete, [.6, .58, .52]); }
   m.oy = TOP; seed('lookout');
   ground(LX - 15, L3, LX + 15, L2, CURB, T.pave, 4, [.95, .88, .78]); wall({ a: [LX - 15, L2], b: [LX + 15, L2], n: [0, 1] }, -14, CURB, T.concrete, [.7, .68, .62]); for (const s of [-1, 1]) wall(s < 0 ? { a: [LX - 15, L3], b: [LX - 15, L2], n: [-1, 0] } : { a: [LX + 15, L2], b: [LX + 15, L3], n: [1, 0] }, -14, CURB, T.concrete, [.7, .68, .62]);
-  rail(LX - 15, L2 - .15, LX - 2.6, L2 - .15); rail(LX + 2.6, L2 - .15, LX + 15, L2 - .15); rail(LX - 14.9, L3, LX - 14.9, L2); rail(LX + 14.9, L3, LX + 14.9, L2);
+  rail(LX - 15, L2 - .15, LX - 2.6, L2 - .15); rail(LX + 2.6, L2 - .15, LX + 15, L2 - .15); rail(LX - 14.9, L3, LX - 14.9, L2); rail(LX + 14.9, L3, LX + 14.9, TRAM.z1 - 2.2); rail(LX + 14.9, TRAM.z1 + 2.2, LX + 14.9, L2);
   { const x = LX - 8, z = L3 + 6, red = [.62, .13, .09]; for (const a of [-2.6, 2.6]) for (const b of [-2, 2]) { m.tube([x + a, 0, z + b], [x + a, 3.2, z + b], .16, .16, 8, red); solid(x + a - .16, z + b - .16, x + a + .16, z + b + .16, 0, 3.2); } m.hexa(3.1, [x - 3.8, x + 3.8, z - 3.2, z + 3.2], 4.9, [x - 1.2, x + 1.2, z - .2, z + .2], W3, T.tile); m.box(x - 1.4, 4.8, z - .3, x + 1.4, 5.15, z + .3, [.8, .62, .2]); m.box(x - 2.8, 2.9, z - 2.2, x + 2.8, 3.1, z + 2.2, [.75, .55, .2]); bench(x, z); m.ball(x, 2.6, z, .25, .3, .25, [1, .3, .12], 8, 6, 1); light(x, 2.4, z, [1, .5, .22], 10, 1, 1.8); }
   for (const a of [-11, -5.5, 5.5, 11]) bench(LX + a, L2 - 3.4); lamp(LX + 12, L3 + 9, -1, 0); for (const a of [-13, -2, 4, 9, 13]) tree(LX + a, L3 + 1.2, 1.15);
   for (const [a, k] of [[-10.6, 1], [-9.7, 2], [-6.2, 0], [4.4, 1], [5.3, 1], [6.4, 2], [10.5, 0], [11.4, 2]]) idle.push({ x: LX + a, z: L2 - .85, a: ri(-.25, .25), k }); stall(LX + 11, L3 + 5, 2.6, 1.4, [.75, .2, .16], [0, -1.4]);
   m.oy = 0;
+
+  // ---------- the tram: two stations, bed, rails, sleepers and cable ----------
+  seed('tram'); { const x = LX + TRAM.dx, grn = [.12, .36, .25], cream = [.84, .78, .62], stone = [.62, .6, .55];
+    ground(LX + 21, L0 - 14, LX + 34, L0 + .1, CURB + .02, T.pave, 4, [.85, .8, .72]); for (const a of [LX + 21, LX + 33.7]) sbox(a, 0, L0 - 14, a + .3, 5, L0 - .1, cream, T.concrete);
+    m.box(LX + 21, 5, L0 - 14, LX + 34, 5.35, L0 + .9, grn); m.box(x - 5, 5.35, L0 + .5, x + 5, 7.8, L0 + .8, grn); panel(x, L0 + .83, [0, 1], 9.2, 5.45, 7.7, tramSign, 1); halos.push({ x, y: 6.5, z: L0 + 1.4, c: [1, .8, .4], s: 7 });
+    for (const a of [LX + 21.7, x - 2.6, x + 2.6, LX + 33.3]) m.box(a - .16, 0, L0 - .5, a + .16, 5, L0 - .15, grn); for (const [a, b] of [[LX + 21.8, x - 2.7], [x + 2.7, LX + 33.2]]) { for (const y of [.5, 1]) m.box(a, y, L0 - .36, b, y + .07, L0 - .28, [.75, .6, .25]); for (let q = a; q < b; q += .5) m.box(q, .1, L0 - .34, q + .04, 1, L0 - .3, [.75, .6, .25]); }
+    for (const s of [-1, 1]) { m.box(s < 0 ? LX + 21.3 : x + 1.7, .1, L0 - 13.5, s < 0 ? x - 1.7 : LX + 33.7, .75, L0 - 2, stone, T.concrete); m.box(x + s * 4.4 - 1, .75, L0 - 9, x + s * 4.4 + 1, 1.2, L0 - 8.5, [.5, .32, .2], T.wood); m.box(x + s * 3 - .1, 4.6, L0 - 11, x + s * 3 + .1, 4.68, L0 - 2, [1, .95, .8], 0, 1); light(x + s * 3, 4.4, L0 - 7, [1, .86, .6], 11, 1); } light(x, 4.2, L0 + 1.5, [1, .8, .5], 10, .9);
+    m.oy = TOP; { const z = TRAM.z1; m.box(LX + 15, -14, z - 7, LX + 20, -.95, z + 2, stone, T.concrete); m.box(LX + 14.4, 4.2, z - 5.6, LX + 20.4, 4.5, z + 5.6, grn); for (const a of [LX + 15.05, LX + 19.7]) for (const b of [z - 5, z + 5]) m.box(a - .12, -3, b - .12, a + .12, 4.2, b + .12, grn); ground(LX + 15, z - 2.2, LX + 15.35, z + 2.2, CURB, T.concrete, 4, stone); m.box(LX + 14.42, 4.5, z - 3.7, LX + 14.6, 6.3, z + 3.7, grn); panel(LX + 14.4, z, [-1, 0], 7, 4.55, 6.25, tramSign, 1); light(LX + 14, 3.6, z, [1, .82, .5], 11, 1.1, 2); } m.oy = 0;
+    const END = TRAM.z1 - 6, N = 111, zs = i => L0 - 3 + (END - L0 + 3) * i / N; for (let i = 0; i < N; i++) { const p = zs(i), q = zs(i + 1), loop = Math.abs(tramTrack(p, 1).x - tramTrack(p).x) + Math.abs(tramTrack(q, 1).x - tramTrack(q).x) > .01; for (const s of loop ? [-1, 1] : [0]) { const A = tramTrack(p, s), B = tramTrack(q, s);
+      const top = (a, b, h, l, c) => m.quad([A.x + a, A.y + h, p], [A.x + b, A.y + h, p], [B.x + b, B.y + h, q], [B.x + a, B.y + h, q], l, c, [0, p / 5, (b - a) / 5, q / 5]), up = (a, h0, h1, l, c, w) => { const P = [A.x + a, A.y, p], Q = [B.x + a, B.y, q], [u, v] = w ? [Q, P] : [P, Q]; m.quad([u[0], u[1] + h0, u[2]], [v[0], v[1] + h0, v[2]], [v[0], v[1] + h1, v[2]], [u[0], u[1] + h1, u[2]], l, c, [0, 0, .6, (h1 - h0) / 5]); };
+      top(-1.55, 1.55, 0, T.concrete, [.55, .52, .47]); up(-1.55, -8, 0, T.concrete, stone, true); up(1.55, -8, 0, T.concrete, stone, false);
+      m.ix.tier = 1; for (const a of [-.75, .69]) { top(a, a + .07, .13, 0, [.62, .6, .58]); up(a, 0, .13, 0, [.3, .22, .17], true); up(a + .07, 0, .13, 0, [.3, .22, .17], false); } top(-.03, .03, .09, 0, [.1, .1, .1]);
+      m.ix.tier = 2; for (let k = 0; k < 3; k++) { const f = k / 3, g = f + .09, P = f => [A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f + .05, p + (q - p) * f], a = P(f), b = P(g); m.quad([a[0] - 1.1, a[1], a[2]], [a[0] + 1.1, a[1], a[2]], [b[0] + 1.1, b[1], b[2]], [b[0] - 1.1, b[1], b[2]], T.wood, [.4, .3, .22]); } m.ix.tier = 0; } }
+    for (const z of [-50, -90, -130, -215, -255, -295]) { const p = tramTrack(z); m.oy = p.y - CURB; lamp(p.x + 2.3, z, -1, 0); m.oy = 0; } }
 
   seed('backdrop');
   // ---------- backdrop: hills, outer districts, the island across the water ----------
@@ -378,15 +400,15 @@ export function buildCity() {
   function hills(x0, x1, z0, z1, nx, nz, H) { const P = (i, j) => { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; return [x, H(x, z, j / nz), z]; }; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), k = .7 + hash(i, j) * .3; m.quad(d, c, b, a, 0, a[1] > 130 && hash(j, i) < .15 ? [.36 * k, .38 * k, .3 * k] : [.28 * k, .38 * k, .22 * k]); } }
   const hillY = (x, z) => { // the ridge, reshaped near the path so the lookout sees over the city
     const big = Math.sin(Math.min(1, Math.max(0, -60 - z) / 790 * 1.6) * Math.PI / 2) * (120 + 170 * vn(x * .005, 3) + 60 * vn(x * .016, z * .012)) - 5, dx = Math.abs(x - LX);
-    let p = pathY(z) - (dx < 9 ? 2.6 : 1.6) + (dx > 12 ? (vn(x * .07, z * .07) - .7) * 4 : 0); if (z < L3 - 2) p += (L3 - 2 - z) * .75; const t = Math.min(1, Math.max(0, (dx - 55) / 200)), s = t * t * (3 - 2 * t); return p * (1 - s) + big * s; };
+    let p = pathY(z) - (dx < 9 ? 2.6 : 1.6) + (dx > 12 ? (vn(x * .07, z * .07) - .7) * 4 : 0); if (z < L3 - 2) p += (L3 - 2 - z) * .75; if (z < L0 && z > L3) { const q = tramTrack(z); if (Math.abs(x - q.x) < 6.2) p = Math.min(p, q.y - 1); } const t = Math.min(1, Math.max(0, (dx - 55) / 200)), s = t * t * (3 - 2 * t); return p * (1 - s) + big * s; };
   { const xs = [], zs = []; for (let x = -1100; x <= 1500; x += x >= 60 && x < 324 ? 6 : 58) xs.push(x); for (let z = -24; z >= -860; z -= z > -380 ? 5 : 56) zs.push(z);
     const P = (x, z) => [x, hillY(x, z), z]; for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const a = xs[i], b = xs[i + 1], c = zs[j + 1], d = zs[j], k = .55 + hash(i, j) * .3; m.quad(P(a, d), P(b, d), P(b, c), P(a, c), T.leaf, [.66 * k, .66 * k, .55 * k], [a / 5, c / 5, b / 5, d / 5]); } }
-  for (let i = 0; i < 760; i++) { const z = ri(-128, -331), dx = ri(5.5, 80) * (chance(.5) ? 1 : -1), x = LX + dx, s = ri(1.6, 3.1), y = hillY(x, z), k = ri(.55, .95); if (z < -290 && Math.abs(dx) < 34 && y + s * 2 > 158) continue; m.blob(x, y + s * .7, z, s * 1.25, s, s * 1.25, [.75 * k, .85 * k, .6 * k], T.leaf, 8, 5); }
+  for (let i = 0; i < 760; i++) { const z = ri(-128, -331), dx = ri(5.5, 80) * (chance(.5) ? 1 : -1), x = LX + dx, s = ri(1.6, 3.1), y = hillY(x, z), k = ri(.55, .95); if (z < -290 && Math.abs(dx) < 34 && y + s * 2 > 158 || Math.abs(x - tramTrack(z).x) < 3.6 + s * 1.25) continue; m.blob(x, y + s * .7, z, s * 1.25, s, s * 1.25, [.75 * k, .85 * k, .6 * k], T.leaf, 8, 5); }
   hills(-1500, 2000, 930, 1700, 52, 14, (x, z, t) => Math.sin(Math.min(1, t * 1.7) * Math.PI / 2) * (130 + 260 * vn(x * .0036 + 9, 7) * (1 - Math.min(.7, Math.abs(x - 250) / 2200)) + 60 * vn(x * .015, z * .012)) - 3);
   const far = (x, z, w, d, h, L, c, uv = 14) => { for (const k of ['N', 'S', 'E', 'W']) wall(side([x, z, x + w, z + d], k), 0, h, L, c, uv, uv, 0, false); m.quad([x, h, z + d], [x + w, h, z + d], [x + w, h, z], [x, h, z], T.concrete, c); };
   m.quad([-1500, 1, 1400], [2000, 1, 1400], [2000, 1, 870], [-1500, 1, 870], 0, [.35, .36, .33]); m.quad([-1500, -4, 870], [-1500, 1, 870], [2000, 1, 870], [2000, -4, 870], 0, [.4, .4, .38]);
   // towers on the slopes below the lookout
-  for (let i = 0, n = 0; i < 600 && n < 64; i++) { const s = chance(.5) ? 1 : -1, w = ri(13, 19), d = ri(12, 17), x = LX + s * ri(30, 200) - w / 2, z = ri(-235, -42), y = Math.max(0, hillY(x + w / 2, z + d)) - 6, h = Math.min(ri(34, 62), 128 - (z + 330) * .16 - y); if (h < 20 || (Math.abs(x + w / 2 - LX) < 34 && z < -110)) continue; n++; m.oy = y; far(x, z, w, d, h, lay(pick(['estate', 'ribbon', 'estate', 'hotel'])), pick([W3, [1, .93, .82], [.86, .92, .95]])); m.box(x + w * .3, h, z + d * .3, x + w * .65, h + 3.4, z + d * .7, [.62, .6, .56], T.concrete); m.oy = 0; }
+  for (let i = 0, n = 0; i < 600 && n < 64; i++) { const s = chance(.5) ? 1 : -1, w = ri(13, 19), d = ri(12, 17), x = LX + s * ri(30, 200) - w / 2, z = ri(-235, -42), y = Math.max(0, hillY(x + w / 2, z + d)) - 6, h = Math.min(ri(34, 62), 128 - (z + 330) * .16 - y); if (h < 20 || (Math.abs(x + w / 2 - LX) < 34 && z < -110)) continue; n++; const L = lay(pick(['estate', 'ribbon', 'estate', 'hotel'])), col = pick([W3, [1, .93, .82], [.86, .92, .95]]); if (Math.abs(x + w / 2 - LX - TRAM.dx) < w / 2 + 5) continue; /* in the way of the tram */ m.oy = y; far(x, z, w, d, h, L, col); m.box(x + w * .3, h, z + d * .3, x + w * .65, h + 3.4, z + d * .7, [.62, .6, .56], T.concrete); m.oy = 0; }
   // strings of lamps along both shores
   for (let x = -900; x < 1450; x += 13) { halos.push({ x, y: 5, z: 872, c: [1, .55, .16], s: 9 }); if (x < -20 || x > 410) halos.push({ x, y: 6, z: QUAY - 2, c: [1, .6, .22], s: 5 }); }
   for (let i = 0; i < 9; i++) { const x = -260 + i * 118 + ri(-30, 30), w = ri(24, 32), h = ri(110, 225), z = ri(905, 960), g = lay(pick(['office', 'ribbon'])); far(x, z, w, w, h, g, W3, 26); far(x + w * .15, z + w * .15, w * .7, w * .7, h + 14, g, W3, 26); if (i % 3 === 0) m.hexa(h + 14, [x + w * .2, x + w * .8, z + w * .2, z + w * .8], h + 26, [x + w * .45, x + w * .55, z + w * .45, z + w * .55], [1, .8, .5], 0, .9); m.box(x + w / 2 - .6, h + 26, z + w / 2 - .6, x + w / 2 + .6, h + 50, z + w / 2 + .6, [.6, .6, .6]); halos.push({ x: x + w / 2, y: h + 18, z: z - 2, c: [1, .75, .4], s: i % 3 ? 12 : 24 }); }
