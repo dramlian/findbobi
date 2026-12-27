@@ -108,7 +108,7 @@ export function buildCity() {
       const own = inn && inn.at === id + k; if (own) fronts.push({ h: inn, s, L: len(s) });
       for (let i = 0; i < n; i++) units.push({ id: `${group}/${lot}${k}${i}`, s, i, n, w: len(s) / n, arcade, oy: m.oy, hotel: own });
     }
-    for (const k of back) wall(side(r, k), 0, G, T.alley, W3, 10, 4.3);
+    for (const k of ['N', 'S', 'E', 'W']) if (!street.includes(k)) wall(side(r, k), 0, G, T.alley, W3, 10, 4.3, 0, back.includes(k)); // every side without shops gets a ground floor, or one could see into the building
     for (const k of ['N', 'S', 'E', 'W']) { if (party.includes(k)) wall(side(u, k), G, H, L, col.map(v => v * .92), 12, 12.8, G, false); /* seen above a lower neighbour, so it has windows too */ else wall(side(u, k), G, H, L, col); }
     if (arcade) {
       const f = front === 'N' ? [u[0], u[1], u[2], r[1]] : [u[0], r[3], u[2], u[3]];
@@ -260,7 +260,7 @@ export function buildCity() {
     for (let k = 0; k < 4; k++) idle.push({ x: cx + ri(-2.5, 2.5), z: z0 + 18.5 + k * 1.2, a: Math.PI });
   }
   function estate(x0, z0, x1, z1, cx) {
-    building([x0, z0, x1, z0 + 9.5], { floors: 15, type: 'estate', street: ['N', 'S'], busy: .3 }); building([x0, z1 - 9.5, x1, z1], { floors: 13, type: 'estate', street: ['S', 'N'], busy: .3 });
+    building([x0, z0, x1, z0 + 9.5], { floors: 15, type: 'estate', street: ['N', 'S'], back: ['E', 'W'], busy: .3 }); building([x0, z1 - 9.5, x1, z1], { floors: 13, type: 'estate', street: ['S', 'N'], back: ['E', 'W'], busy: .3 });
     const a = z0 + 11, b = z1 - 11, cz = (a + b) / 2; ground(x0 + 6, a, x1 - 6, b, CURB + .02, 0, 4, [.45, .55, .45]);
     m.box(cx - 8, 0, cz - .06, cx - 7.88, 2.4, cz + .06, [.8, .3, .2]); m.box(cx - 4, 0, cz - .06, cx - 3.88, 2.4, cz + .06, [.8, .3, .2]); m.box(cx - 8, 2.3, cz - .06, cx - 3.88, 2.42, cz + .06, [.8, .3, .2]);
     for (const k of [-7, -5.2]) { m.box(cx + k, .6, cz - .02, cx + k + .03, 2.3, cz + .02, [.6, .6, .6]); m.box(cx + k + .5, .6, cz - .02, cx + k + .53, 2.3, cz + .02, [.6, .6, .6]); m.box(cx + k, .55, cz - .15, cx + k + .53, .6, cz + .15, [.2, .3, .6]); }
@@ -272,7 +272,7 @@ export function buildCity() {
   // ---------- edges of the playable area ----------
   const run = (from, to, fn) => { let p = from; while (p < to - .1) { let e = p + ri(10, 15); if (to - e < 8) e = to; fn(p, e); p = e; } };
   const edge = (r, k) => building(r, { floors: 4 + R() * 9 | 0, type: pick(['tong', 'tong', 'ribbon', 'hotel']), street: [k], party: ['N', 'S', 'E', 'W'].filter(q => q !== k), busy: .7 });
-  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 34, EX + RW + SW + 14]]) seed('edge N ' + (a < 0 ? 'west' : 'east')), run(a, b, (a, b) => { const r = [a, -RW - SW - 14, b, -RW - SW]; edge(r, 'S'); if (a > LX) for (const k of ['N', 'E', 'W']) wall(side(r, k), 0, 4.3, T.alley, W3, 10, 4.3); });
+  for (const [a, b] of [[-RW - SW - 14, LX - 21], [LX + 34, EX + RW + SW + 14]]) seed('edge N ' + (a < 0 ? 'west' : 'east')), run(a, b, (a, b) => edge([a, -RW - SW - 14, b, -RW - SW], 'S'));
   seed('edge W'); run(-RW - SW, QUAY, (a, b) => edge([-RW - SW - 14, a, -RW - SW, b], 'E')); seed('edge E'); run(-RW - SW, QUAY, (a, b) => edge([EX + RW + SW, a, EX + RW + SW + 14, b], 'W'));
   for (let i = 0; i < 7; i++) { if (i !== 3) lamp(24 + i * 56, -RW - .5, 0, 1); lamp(8 + i * 58, EZ + RW + .5, 0, -1); }
   for (let j = 0; j < 5; j++) { lamp(-RW - .5, 20 + j * 52, 1, 0); lamp(EX + RW + .5, 34 + j * 52, -1, 0); }

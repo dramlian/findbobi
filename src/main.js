@@ -49,9 +49,9 @@ function target() {
 let begun = false; // the game has started at least once
 function start() { playing = begun = true; menu.style.display = 'none'; menu.className = ''; if (navigator.userActivation?.hasBeenActive ?? true) audio.init(); const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); }
 const grab = () => { canvas.requestPointerLock?.()?.catch?.(() => { }); }; let pausedAt = 0;
-function pause() { playing = false; pausedAt = performance.now(); menu.style.display = 'flex'; $('go').textContent = 'Klikni alebo stlač Esc a pokračuj'; for (const k in keys) keys[k] = false; audio.pause(); }
-menu.addEventListener('click', start); $('home').addEventListener('click', e => e.stopPropagation());
-$('again').addEventListener('click', e => { e.stopPropagation(); const a = e.currentTarget; if (!a.dataset.sure) { a.dataset.sure = 1; a.textContent = 'Naozaj? Peniaze aj mapa sa stratia. Klikni ešte raz.'; return; } quest.reset(); location.reload(); });
+function pause() { playing = false; pausedAt = performance.now(); menu.style.display = 'flex'; $('go').textContent = 'Pokračovať'; for (const k in keys) keys[k] = false; audio.pause(); }
+$('go').addEventListener('click', start); $('home').addEventListener('click', () => { location.href = './'; });
+$('again').addEventListener('click', e => { const a = e.currentTarget; if (!a.dataset.sure) { a.dataset.sure = 1; a.textContent = 'Naozaj? Peniaze aj mapa sa stratia. Klikni ešte raz.'; return; } quest.reset(); location.reload(); });
 addEventListener('wheel', e => { if (playing && dialog.active) dialog.wheel(e.deltaY); });
 for (const e of ['mousedown', 'keydown']) addEventListener(e, () => { if (playing) audio.init(); }, { once: true }); // browsers allow sound only after a click or key
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing) pause(); });
@@ -62,13 +62,12 @@ canvas.addEventListener('mousedown', e => { if (!playing) return; if (dialog.act
 addEventListener('mouseup', e => { if (e.button === 2) zoom = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('keydown', e => {
-  if (!playing) { if (e.code === 'Enter' || e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 300) start(); return; } // the Escape that paused must not resume as well
+  if (!playing) { if (e.code === 'Enter' && document.activeElement?.closest('#menu button')) return; if (e.code === 'Enter' || e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 300) start(); return; } // the Escape that paused must not resume as well
   if (e.code !== 'Escape' && !document.pointerLockElement) grab(); // after Escape the browser gives the mouse back only on the next key or click
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (dialog.active) { if (e.code === 'Escape' && !document.pointerLockElement) pause(); else if (!e.repeat) dialog.key(e.code); return; }
   keys[e.code] = true; if (e.repeat) return; if (e.code === 'Enter') tutorial.skip();
   if (e.code === 'Escape' && !document.pointerLockElement) pause();
-  const go = { Digit1: [LX + .6, -6.5, 0, .16], Digit2: [66, 182, -Math.PI / 2, .08], Digit3: [LX - 4, L2 - .8, Math.PI + .06, -.17], Digit4: [165, QUAY - 3, 3, .05] }[e.code]; if (go && quest.state.map && !bobi.busy) { tram.leave(); ride.exit(true); shops.leave(true); [player.x, player.z, player.yaw, player.pitch] = go; player.y = city.groundY(player.x, player.z) + .02; player.vy = 0; if (body.third) player.pitch = Math.min(player.pitch, -.1); body.reset(); }
   if (e.code === 'KeyT') hour = (hour + 1) % 24; if (e.code === 'KeyM' && !quest.state.map) say('Mapu ešte nemám. Predávajú ju v potravinách.', 3); else if (e.code === 'KeyM') { showBig = !showBig; $('big').style.display = showBig ? 'block' : 'none'; }
   if (e.code === 'KeyN') say(audio.toggle() ? 'Zvuk zapnutý' : 'Zvuk vypnutý', 1.5);
   if (e.code === 'KeyF') { if (ride.car) { if (ride.exit()) body.reset(); } else if (!shops.busy) { const t = target(); if (t) { sub.textContent = ''; t.use ? t.use() : t.door ? shops.enter(t.door) : (ride.chase = body.third, ride.enter(t.car)); } } }

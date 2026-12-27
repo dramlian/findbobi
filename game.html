@@ -29,20 +29,31 @@ canvas#c{width:100vw;height:100vh;display:block}
 #dot{left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fffc;border-radius:50%}
 #big{position:fixed;inset:0;margin:auto;max-width:92vw;max-height:88vh;border:3px solid #c9a24a;display:none;pointer-events:none}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(#0008,#0002 45%,#000b)}
-#menu h1{margin:0;font-size:clamp(44px,8vw,104px);letter-spacing:.04em;color:#ff5a78;text-shadow:0 0 6px #ffb3c0,0 0 26px #ff2255,4px 4px 0 #300;text-align:center}
-#menu b{font-size:24px;color:#ffe08a;text-shadow:1px 1px 3px #000}
-#menu p{line-height:1.9;color:#eee;text-align:center;text-shadow:1px 1px 3px #000}
-kbd{background:#0009;border:1px solid #c9a24a;border-radius:4px;padding:1px 7px;font-family:inherit}
-#menu.load{background:#07060c}#menu.load>:not(#go){display:none}#home,#again{color:#8ff2ff;font-size:20px;padding:8px 16px}#again{font-size:16px;color:#cfc8dc;text-decoration:underline}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:space-between;gap:4vw;padding:0 5vw 0 7vw;box-sizing:border-box;background:linear-gradient(90deg,#14101ce6,#14101c80);font-family:"Comic Sans MS","Comic Neue","Chalkboard SE",cursive}
+#side{display:flex;flex-direction:column;gap:1.8vh}
+#menu h1{margin:0 0 3vh;font:400 min(17vh,11vw)/.95 Impact,"Arial Black",sans-serif;color:#ffd23f;-webkit-text-stroke:min(1.2vh,.8vw) #0d0a14;paint-order:stroke fill;transform:rotate(-3deg);transform-origin:left}
+#menu button{font-family:inherit;font-weight:700;font-size:min(3.4vh,2.2vw,26px);line-height:1.2;width:13em;text-align:left;padding:.55em 1em;color:#14101c;background:#ffd23f;border:4px solid #0d0a14;box-shadow:6px 6px 0 #0d0a14;cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:#fff;outline:0}#menu button:active{transform:translate(4px,4px);box-shadow:2px 2px 0 #0d0a14}
+#keys{display:grid;grid-template-columns:max-content auto;gap:1vh .9em;align-items:center;padding:2.4vh 1.4em;font-size:min(2.5vh,1.6vw,20px);font-weight:700;line-height:1.25;color:#14101c;background:#fff;border:4px solid #0d0a14;box-shadow:6px 6px 0 #0d0a14}
+#keys kbd{justify-self:start;padding:.1em .55em;font-family:inherit;background:#ffd23f;border:2px solid #0d0a14}
+#menu.load{background:#14101c}#menu.load h1,#menu.load #home,#menu.load #again,#menu.load #keys{display:none}#menu.load button{pointer-events:none}
 </style></head><body>
 <canvas id="c"></canvas><div id="fade"></div>
 <div id="dot" class="hud"></div><div id="clock" class="hud"></div><div id="street" class="hud"></div>
 <div id="speed" class="hud"></div><div id="sub" class="hud"></div><div id="hint" class="hud"></div><div id="teach" class="hud"></div><div id="goal" class="hud"></div><div id="talk"></div>
 <canvas id="mini" width="170" height="170"></canvas><canvas id="big"></canvas>
-<div id="menu" class="load"><h1>PAUZA</h1><b id="go">Načítavam…</b>
-<p><kbd>W A S D</kbd> chôdza &nbsp; <kbd>Myš</kbd> rozhliadanie &nbsp; <kbd>Pravé tlačidlo</kbd> priblíženie &nbsp; <kbd>Shift</kbd> beh &nbsp; <kbd>Medzerník</kbd> skok<br>
-<kbd>F</kbd> vojsť do obchodu alebo hotela / nastúpiť do auta / vystúpiť &nbsp; <kbd>E</kbd> rozprávať sa &nbsp; <kbd>C</kbd> zmena pohľadu<br>
-<kbd>Medzerník</kbd> ručná brzda &nbsp; <kbd>H</kbd> klaksón &nbsp; <kbd>M</kbd> mapa, keď ju kúpiš &nbsp; <kbd>T</kbd> posunúť o hodinu &nbsp; <kbd>N</kbd> zvuk<br>
-Presun s mapou: <kbd>1</kbd> schodový trh &nbsp; <kbd>2</kbd> nočný trh &nbsp; <kbd>3</kbd> vyhliadka &nbsp; <kbd>4</kbd> prístav</p><a id="home" href="./">Späť do menu</a><a id="again">Začať hru odznova</a></div>
+<div id="menu" class="load"><div id="side"><h1>PAUZA</h1><button id="go">Načítavam…</button><button id="home">Späť do menu</button><button id="again">Začať hru odznova</button></div>
+<div id="keys"><kbd>W A S D</kbd><span>chôdza a riadenie auta</span>
+<kbd>Myš</kbd><span>rozhliadanie</span>
+<kbd>Pravé tlačidlo</kbd><span>priblíženie</span>
+<kbd>Shift</kbd><span>beh</span>
+<kbd>Medzerník</kbd><span>skok, v aute ručná brzda</span>
+<kbd>F</kbd><span>vojsť dnu, nastúpiť, vystúpiť</span>
+<kbd>E</kbd><span>rozprávať sa</span>
+<kbd>C</kbd><span>zmena pohľadu</span>
+<kbd>H</kbd><span>klaksón</span>
+<kbd>M</kbd><span>mapa, keď ju kúpiš</span>
+<kbd>T</kbd><span>posunúť o hodinu</span>
+<kbd>N</kbd><span>zvuk</span>
+<kbd>Esc</kbd><span>pauza</span></div></div>
 <script type="module" src="src/main.js"></script></body></html>
