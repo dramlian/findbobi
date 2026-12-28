@@ -3,6 +3,7 @@ import { Mesh, rng, modelMat } from './gl.js';
 import { SPEC, carMesh, busMesh, truckMesh, cockpitMesh, steeringMesh, needleMesh } from './vehicles.js';
 import { pedMesh, heroMesh, monkMesh, VARIANTS } from './people.js';
 import { animals } from './bobi.js';
+import { meals } from './eat.js';
 import { PX, PZ, NI, NJ, RW, EX, DIR, CURB, QUAY, PIER, EZ, TAXI } from './city.js';
 const R = rng(77), pick = a => a[R() * a.length | 0], ri = (a, b) => a + R() * (b - a);
 const RV = rng(4242); // looks only: must not disturb R, which lays out the traffic
@@ -37,7 +38,7 @@ const segLen = d => (d % 2 ? PZ : PX) - 2 * GAP;
 export function createActors(gl, city) {
   const up = m => m.upload(gl), looks = (k, sit) => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, sit, v)));
   const M = { taxi: up(carMesh(SPEC.sedan, { roof: [.74, .75, .77], taxi: true })), sedan: up(carMesh(SPEC.sedan)), lux: up(carMesh(SPEC.lux)), hatch: up(carMesh(SPEC.hatch)), coupe: up(carMesh(SPEC.coupe)), van: up(carMesh(SPEC.van)), mini: up(carMesh(SPEC.mini, { paint: [.88, .82, .62], band: [.72, .08, .07] })), bus: up(busMesh()), truck: up(truckMesh(ri)),
-    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), monk: up(monkMesh()), ...Object.fromEntries(Object.entries(animals()).map(([k, m]) => [k, up(m)])), wave: [0, 1, 2, 3].map(k => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, false, v, undefined, true)))), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
+    cock: Object.fromEntries(Object.entries(SPEC).map(([k, o]) => [k, up(cockpitMesh(o))])), wheel: up(steeringMesh()), bigWheel: up(steeringMesh(1.35)), needle: up(needleMesh()), peds: [0, 1, 2, 3, 4, 5].map(k => looks(k)), sit: [0, 1, 2, 3].map(k => looks(k, true)), hero: up(heroMesh()), monk: up(monkMesh()), ...Object.fromEntries(Object.entries({ ...animals(), ...meals() }).map(([k, m]) => [k, up(m)])), wave: [0, 1, 2, 3].map(k => Array.from({ length: VARIANTS }, (_, v) => up(pedMesh(k, false, v, undefined, true)))), plane: up(planeMesh()), ferry: up(ferryMesh()), junk: up(junkMesh()), ship: up(shipMesh()) };
   const KIND = { taxi: [2.3, .88, 9.5], sedan: [2.3, .88, 9], lux: [2.6, .93, 9], hatch: [1.95, .82, 9], coupe: [2.3, .89, 11], van: [2.35, .89, 8.5], mini: [2.9, 1.01, 10.5], bus: [4.9, 1.24, 7.5], truck: [3.1, 1.06, 7.5] };
   const PAINT = [[.78, .72, .58], [.8, .79, .74], [.22, .33, .5], [.38, .09, .09], [.62, .46, .16], [.16, .27, .2], [.6, .61, .62], [.4, .27, .17], [.5, .62, .66], [.09, .09, .1], [.62, .13, .08]];
   const make = (k, o) => { const [hl, hw, v] = KIND[k]; return { k, mesh: M[k], hl, hw, vmax: v * ri(.88, 1.1), v: 0, turn: null, tint: k === 'taxi' ? [.66, .05, .04] : pick(PAINT), x: 0, y: 0, z: 0, a: 0, stuck: 0, ghost: 0, off: 0, spin: 0, steer: 0, brake: 0, roll: 0, mode: 'ai', ...o }; };

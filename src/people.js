@@ -66,7 +66,7 @@ const TONE = [1, .95, 1.05, .9];
 
 // The player: the girlfriend as she looks in the comic. Colours come from story/looks.js; top and trousers are tinted when drawn.
 const HERO = { face: 7, hair: 'wavy', top: 0, arm: SLEEVE, long: 1, leg: DENIM, bw: .95, her: HER };
-export const heroMesh = () => pedMesh(1, false, 0, HERO);
+export const heroMesh = reach => pedMesh(1, false, 0, reach ? { ...HERO, reach } : HERO); // reach: her left arm raised, see eat.js
 export const monkMesh = () => pedMesh(0, false, 0, { face: 2, hair: 'thin', top: 0, arm: SLEEVE, long: 1, monk: true, belly: .02 });
 
 export function pedMesh(kind, sit = false, v = 0, o = LOOK[kind][v], wave = false) { // wave: standing with both arms up
@@ -85,13 +85,13 @@ export function pedMesh(kind, sit = false, v = 0, o = LOOK[kind][v], wave = fals
     { const X = sit ? x * 1.4 : x, Z = sit ? .405 : 0, b = sit ? 0 : -1, k = F ? .9 : 1; loft(m, [[X, .04, Z - .088, .014, .02, b, .8], [X, .045, Z - .066, .037 * k, .05, b, .9], [X, .044, Z + .03, .041 * k, .052, b], [X, .03, Z + .11, .047 * k, .032, b], [X, .022, Z + .172 * k, .02, .014, b, .85]], 6, limbCell(!o.her && (vest || F) ? SLIP : SHOE), shoeC, { floor: 0 }); }
 
     // arm: t = 0 shoulder, 1 elbow, 2 wrist
-    const hold = kind === 5 && s > 0 && !sit, sw = wave ? s * .25 : sit || hold ? 0 : -s * .75, y = 1.382 + D, S = [s * (F ? .178 : .186) * w, y, 0], L = wave ? [s * .28, 1.6, .02] : sit ? [s * .27, 1.13 + D, .1] : hold ? [s * .25, 1.15, .1] : [s * .238 * w, 1.13, -.018], W = wave ? [s * .2, 1.85, .05] : sit ? [s * .15, 1.18 + D, .33] : hold ? [s * .205, 1.28, .235] : [s * .248 * w, .895, .035];
+    const up = s > 0 && o.reach, hold = kind === 5 && s > 0 && !sit, sw = wave ? s * .25 : sit || hold || up ? 0 : -s * .75, y = 1.382 + D, S = [s * (F ? .178 : .186) * w, y, 0], L = up ? up.L : wave ? [s * .28, 1.6, .02] : sit ? [s * .27, 1.13 + D, .1] : hold ? [s * .25, 1.15, .1] : [s * .238 * w, 1.13, -.018], W = up ? up.W : wave ? [s * .2, 1.85, .05] : sit ? [s * .15, 1.18 + D, .33] : hold ? [s * .205, 1.28, .235] : [s * .248 * w, .895, .035];
     const A = (t, r, sh = 1) => { const a = t < 1 ? S : L, b = t < 1 ? L : W, f = t < 1 ? t : t - 1, e = sw && !wave ? -Math.max(0, Math.min(1, (t - .8) / .4)) : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, r, r * 1.08, e, sh]; };
     const cap = [S[0] * .62, y + .03, 0, .022, .034, 0, 1], k = F ? .86 : 1;
     if (vest) { E(sw, y, 0); loft(m, [A(2, .025), A(1.55, .037), A(1, .039, .92), A(.55, .049), A(.2, .058), A(.0, .046), cap], 7, limbCell(SKIN), SK); }
     else if (o.long) { E(sw, y, 1); loft(m, [A(1.96, .036 * k, .8), A(1.55, .043 * k), A(1, .046 * k, .88), A(.5, .055 * k), A(.2, .06 * k), A(.0, .047 * k), cap], 7, limbCell(o.arm), WHITE); }
     else { E(sw, y, 0); loft(m, [A(2, .025 * k), A(1.6, .037 * k), A(1, .037 * k, .94), A(.5, .042 * k, .7)], 7, limbCell(SKIN), SK); E(sw, y, 1); loft(m, [A(.72, .06 * k, .84), A(.4, .06 * k), A(.2, .06 * k), A(.0, .047 * k), cap], 7, limbCell(o.arm), WHITE); }
-    E(sw, y, 0); const e = sw && !wave ? -1 : 0, fwd = wave ? [0, .99, .12] : sit ? [0, .1, .99] : hold ? [-.1, .55, .8] : [0, -.985, .17], H = (d, r1, r2, dx = 0) => [W[0] + fwd[0] * d + dx, W[1] + fwd[1] * d, W[2] + fwd[2] * d, r1, r2, e];
+    E(sw, y, 0); const e = sw && !wave ? -1 : 0, fwd = up ? up.f : wave ? [0, .99, .12] : sit ? [0, .1, .99] : hold ? [-.1, .55, .8] : [0, -.985, .17], H = (d, r1, r2, dx = 0) => [W[0] + fwd[0] * d + dx, W[1] + fwd[1] * d, W[2] + fwd[2] * d, r1, r2, e];
     loft(m, [H(.165, .006, .011), H(.125, .012, .027), H(.065, .015, .037), H(-.006, .021 * k, .024 * k)], 6, limbCell(HAND), SK);
     { const p = H(.03, 0, 0), r = H(.09, 0, 0), z = sit || hold ? 0 : .034, u = sit || hold ? .034 : 0; loft(m, [[r[0] - s * .008, r[1] + u, r[2] + z + .008, .005, .006, e], [p[0], p[1] + u * .5, p[2] + z * .55, .012, .014, e]], 4, limbCell(HAND), SK); }
   }

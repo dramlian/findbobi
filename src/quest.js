@@ -3,23 +3,32 @@
 // > duck (go to the lookout) > follow (the duck leads) > monk (hear the prophecy) > tea (buy milk tea) > bring (take it back) > home (Bobi is back: balm, hotel, sleep) > end
 import { LINES } from './actors.js';
 import { LX, L2, L3, MONK } from './city.js';
-const MAP = 30, BALM = 45, TEA = 8, ROOM = 60, KNOWS = 5, KEY = 'bobi.quest', FRESH = { stage: 'ask', money: 0, hired: false, map: false, balm: false, asked: 0, tea: false, room: false };
+const MAP = 30, BALM = 45, TEA = 8, ROOM = 60, SNACK = 5, HATS = 60, CAKE = 12, KNOWS = 5, KEY = 'bobi.quest', FRESH = { stage: 'ask', money: 0, hired: false, map: false, balm: false, asked: 0, tea: false, room: false, hat: false };
 const female = p => [1, 2, 5].includes(p.kind) || p.kind === 4 && p.v % 2 === 1;
 const HELLO = [['早晨！', 'Dobrý deň! Môžem vám pomôcť?'], ['係？', 'Áno? Prajete si?'], ['你好！', 'Dobrý! Vy ste tu nová, však?'], ['咩事呀？', 'Čo sa deje? Trochu sa ponáhľam.']];
 const NO = ['Kačica, čo sa správa ako mačka? To musíte menej ponocovať, slečna.', 'Poznám mačku, ktorá sa správa ako kačica. To vám asi nepomôže.', 'Kačice vidím len vo výklade. A tie sa už nesprávajú nijako.', 'Mňaukala? Nie, takú by si človek pamätal.', 'Moja svokra syčí a hryzie, ale kačica to nie je.', 'Nie, ale ak ju nájdete, dajte vedieť. To chcem vidieť.', 'Kačicu nie. Ale včera mi niekto ukradol rybu z balkóna.'];
 
 const LIES = ['Zajtra? Dobre. Máte poctivé oči.', 'No dobre, zajtra. Zapíšem si vás na papierik.', 'Zajtra je tiež deň. Verím vám.'];
 const HAT = ['Slečna... vy máte na pleci mačku.', 'Pekný papagáj. Počkať... on zamňaukal?', 'Tá mačka sa na mňa díva, ako keby som jej niečo dlhoval peniaze.', 'V tomto meste som už videl všeličo. Ale mačku na pleci ešte nie.'];
-export function createQuest({ player, city, actors, shops, ride, taxi, guide, bobi, audio, dialog, say }) {
+// what Bobi does with a treat, and with her tea and cake
+const YUM = ['Chrum, chrum. (Zjedol rybku aj s chvostom a už pozerá na ďalšiu.)', 'Mňau! (Zjedol ju tak rýchlo, že si to ani nevšimol. Tvrdí, že žiadnu nedostal.)', 'Prrrrr. (Pradie ti rovno do ucha. Dychom od rybičiek.)', '(Oňuchal ju, urazene sa odvrátil... a zjedol ju, keď si myslel, že sa nepozeráš.)'];
+const SIP = ['Hladký, silný a sladký. Bobi strčil do pohára labku a potom ju dlho a zamyslene olizoval.', 'Presne taký, aký zachránil mníchove čakry. Aj tvoje sú hneď vyššie.', 'Bobi sa tvári, že čaj ho nezaujíma. Fúzy má od mlieka.'];
+const BITE = ['Ešte teplý. Odhryzla si si raz. Zvyšok záhadne zmizol a Bobi má na fúzoch omrvinky.', 'Chrumkavý okraj, sladký žĺtkový krém. Bobi dostal okraj. Žiadal si aj krém.', 'Výborný! Bobi ťa celý čas pozoroval bez jediného žmurknutia. Nakoniec si sa rozdelila.'];
+export function createQuest({ body, player, city, actors, shops, ride, taxi, guide, bobi, audio, dialog, say }) {
   let q = { ...FRESH }; try { q = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { }
   const Q = { get state() { return q; } }, answers = new WeakMap(); let asked = 0, greeted = q.stage !== 'ask', door = null; // door: the shop she was in a moment ago
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch { } };
+  bobi.hat = q.hat; let treats = 0; const save = () => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch { } };
   const to = stage => { q.stage = stage; save(); }, need = () => (q.map ? 0 : MAP) + (q.balm ? 0 : BALM);
   Q.reset = () => { try { localStorage.removeItem(KEY); } catch { } };
   Q.paid = n => { q.money += n; if (q.stage === 'work' && q.money >= need()) { to('buy'); say(`+ $${n}\nMám dosť na mapu! Kúpim ju v hocijakých potravinách.`, 6); } else save(); };
 
   // Something to pay for. Short of money after the taxi days she may promise to pay tomorrow. She will not be here tomorrow.
   const buy = (price, take, done) => q.money >= price ? { t: `Beriem. ($${price})`, go: () => { q.money -= price; take(); save(); return done; } } : q.map ? { t: 'Zaplatím vám zajtra. Čestné slovo! (klamať)', go: () => { take(); save(); return { ...done, text: [LIES[lies++ % LIES.length], ...[].concat(done.text)] }; } } : { t: 'Teraz nemám dosť peňazí.', go: () => null }; let lies = 0;
+  // Small pleasures once Bobi is back, for the taxi money. No paying tomorrow here; then() makes the next node, meal = first watch her eat it or give it to Bobi (eat.js).
+  const extra = (t, price, name, options, then, meal) => ({ t: `${t} ($${price})`, go: () => { if (q.money < price) return { name, text: `Stojí to ${price} dolárov a vy máte ${q.money}. Taxikárom vraj v tomto meste platia celkom slušne.`, options }; q.money -= price; const n = then(); save(); if (!meal) return n; const p = dialog.person; body.consume(meal, () => dialog.open(p, n)); return null; } });
+  const snacks = (name, options) => [extra('Sušené rybky pre Bobiho, prosím.', SNACK, name, options, () => ({ name: 'Bobi', text: YUM[treats++ % YUM.length], options }), 'fish'),
+    ...(q.hat ? [] : [extra('Ten smiešny klobúčik. Majú ho aj pre mačky?', HATS, name, options, () => { q.hat = bobi.hat = true; options.splice(1, 1); audio.meow(); return { name, text: ['Pre mačky? Je to detský, na narodeniny. Ale pozrite... sadol mu ako uliaty!', '(Bobi sa tvári dôstojne. Nikdy ti to neodpustí. Ale dole si ho nedal.)'], options }; })])];
+  const cafe = (name, options) => [extra('Jeden čaj s mliekom, prosím.', TEA, name, options, () => ({ name, text: `(${SIP[treats++ % SIP.length]})`, options }), 'tea'), extra('A kúsok vaječného koláča.', CAKE, name, options, () => ({ name, text: `(${BITE[treats++ % BITE.length]})`, options }), 'tart')];
   const looking = () => ['ask', 'shop', 'office', 'work', 'buy', 'search'].includes(q.stage), bobiHome = () => ['home', 'end'].includes(q.stage);
 
   // ---------- conversations ----------
@@ -37,7 +46,7 @@ export function createQuest({ player, city, actors, shops, ride, taxi, guide, bo
       if (q.stage === 'duck') options.push({ t: 'Ako sa dostanem na vyhliadku?', go: () => ({ name, text: WAYUP, options }) }); if (q.stage === 'tea') options.push({ t: 'Kde dostanem čaj s mliekom?', go: () => ({ name, text: where('cafe'), options }) }); if (q.stage === 'home') options.push({ t: 'Kde je tu nejaký hotel?', go: () => ({ name, text: where('hotel'), options }) });
       if (q.stage === 'work') options.push({ t: 'Kde nájdem taxík?', go: () => ({ name, text: 'Pred hotelmi vždy nejaký stojí. Alebo dole na pobreží, pri móle.', options }) });
     }
-    if (p.role === 'keeper' && shops.room.type === 'pharmacy') options.unshift(balm(name, back)); else if (p.role === 'keeper' && shops.room.type === 'cafe' && q.stage === 'tea') options.unshift(tea(name)); else if (p.role === 'keeper' && shops.room.type === 'lobby' && q.stage === 'home') options.unshift(room(name)); else if (p.role === 'keeper' && !q.map) options.push({ t: 'Predávate mapy mesta?', go: () => ({ name, text: 'Mapy nie. Skúste potraviny, nápis 士多.', options }) });
+    if (p.role === 'keeper' && shops.room.type === 'pharmacy') options.unshift(balm(name, back)); else if (p.role === 'keeper' && shops.room.type === 'cafe' && q.stage === 'tea') options.unshift(tea(name)); else if (p.role === 'keeper' && shops.room.type === 'cafe' && bobiHome()) options.unshift(...cafe(name, options)); else if (p.role === 'keeper' && shops.room.type === 'lobby' && q.stage === 'home') options.unshift(room(name)); else if (p.role === 'keeper' && !q.map) options.push({ t: 'Predávate mapy mesta?', go: () => ({ name, text: 'Mapy nie. Skúste potraviny, nápis 士多.', options }) });
     options.push(BYE); return bobiHome() && !answers.has(p) ? (answers.set(p, 1), { name, text: HAT[asked++ % HAT.length], options }) : { name, zh: hi[0], text: hi[1], options };
   }
   const WAYUP = 'Buď po schodoch cez trh, sú to stovky schodov. Alebo lanovkou, stanica je na Lantern Street hneď vedľa trhu.';
@@ -64,7 +73,7 @@ export function createQuest({ player, city, actors, shops, ride, taxi, guide, bo
     const name = female(p) ? 'Predavačka v potravinách' : 'Predavač v potravinách', [zh, text] = p.lines[p.line++ % p.lines.length], options = [];
     const why = { name, text: 'Nech sa páči, celé mesto na jednom papieri. A načo vám je mapa, ak sa smiem spýtať?', options: [{ t: 'Hľadám kačicu, ktorá sa správa ako mačka.', go: () => ({ name, text: ['Kačicu. Ako mačka. Aha.', 'Tak choďte von a pýtajte sa ľudí. Teraz, keď máte mapu, vám aspoň majú kde ukázať, kam ísť.'], options: [{ t: 'Ďakujem vám!', go: () => null }] }) }] };
     const job = { name, text: ['Tak si nájdite prácu! Taxislužba práve naberá vodičov.', 'Je dole na pobreží, ale sama by ste tam blúdili do večera. Môj syn Ming vás tam zavedie. Počká na vás vonku pred dverami.'], options: [{ t: 'Taxikárka v Hongkongu. Prečo nie.', go: () => { if (['ask', 'shop'].includes(q.stage)) to('office'); return null; } }] };
-    if (!q.map) options.push({ t: 'Chcela by som mapu mesta.', go: () => ({ name, text: `Mapa stojí ${MAP} dolárov.`, options: q.money >= MAP ? [{ t: `Beriem ju. ($${MAP})`, go: () => { q.money -= MAP; q.map = true; to('search'); say('Mám mapu!  M: otvoriť', 5); return why; } }, { t: 'Ešte si to rozmyslím.', go: () => null }] : [{ t: q.hired ? 'Ešte nemám dosť peňazí.' : 'Nemám pri sebe žiadne peniaze.', go: () => q.hired ? { name, text: 'Mapa vám neutečie. Ešte pár zákazníkov a je vaša.' } : job }] }) });
+    if (bobiHome()) options.push(...snacks(name, options)); if (!q.map) options.push({ t: 'Chcela by som mapu mesta.', go: () => ({ name, text: `Mapa stojí ${MAP} dolárov.`, options: q.money >= MAP ? [{ t: `Beriem ju. ($${MAP})`, go: () => { q.money -= MAP; q.map = true; to('search'); say('Mám mapu!  M: otvoriť', 5); return why; } }, { t: 'Ešte si to rozmyslím.', go: () => null }] : [{ t: q.hired ? 'Ešte nemám dosť peňazí.' : 'Nemám pri sebe žiadne peniaze.', go: () => q.hired ? { name, text: 'Mapa vám neutečie. Ešte pár zákazníkov a je vaša.' } : job }] }) });
     if (!q.balm) options.push({ t: 'Nemáte balzam Zlatá kačica?', go: () => ({ name, text: `To musíte do lekárne, hľadajte nápis 藥. Lacný nie je, pýtajú zaň ${BALM} dolárov.`, options }) });
     if (looking()) options.push({ t: DUCK, go: () => ({ name, text: q.map ? 'Pýtajte sa ľudí vonku. Niekto ju určite videl.' : 'V tomto meste bez mapy nenájdete ani vlastné topánky. Kúpte si ju u mňa.', options }) }); options.push(BYE);
     return { name, zh, text, options };
@@ -103,7 +112,7 @@ export function createQuest({ player, city, actors, shops, ride, taxi, guide, bo
     if (q.stage === 'tea') return { text: 'Kúp mníchovi čaj s mliekom v čajovni (冰室)', at: { x: LX, z: (L2 + L3) / 2 } };
     if (q.stage === 'bring') return { text: 'Odnes čaj mníchovi do chrámu nad vyhliadkou', at: { x: LX, z: (L2 + L3) / 2 } };
     if (q.stage === 'home') return { text: (q.balm ? '' : 'Kúp balzam pre vedca v lekárni (藥). ') + (q.room ? 'Choď výťahom do izby a vyspi sa' : 'Nájdi hocijaký hotel (酒店) a vypýtaj si izbu') };
-    return { text: 'Bobi je doma. Môžeš sa ešte túlať po meste' };
+    return { text: taxi.inTaxi() ? 'Jazdi pomaly pri ľuďoch, zákazník dobehne sám' : 'Bobi je doma. Túlaj sa po meste, alebo si zarob taxíkom na dobroty z potravín (士多) a čajovne (冰室)' };
   };
   const holy = actors.spawn({ k: 0, v: 0, x: MONK.x, z: MONK.z, x0: MONK.x, z0: MONK.z, a: 0, a0: 0, idle: true, mesh: 'monk', monk: true, size: 1, t1: [.93, .55, .14], t2: [.8, .4, .1] });
   Q.arrived = () => { to('monk'); say('Kvak!\n(Tak sem ťa viedol. Mních sa na teba usmieva.)', 5); };
